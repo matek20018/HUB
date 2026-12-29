@@ -20,8 +20,9 @@ const document={...element(),createElement:element,querySelector(key){
   return nodes.get(key);
 }};
 const noop=()=>{};
-const localStorage={getItem(){return null},setItem:noop};
-const app={assert,document,window:element(),navigator:{},localStorage,sessionStorage:localStorage,
+const memory=new Map();
+const localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
+const app={assert,document,window:element(),navigator:{platform:"MacIntel",onLine:true},localStorage,sessionStorage:localStorage,
   setInterval:noop,setTimeout:noop,clearTimeout:noop,console:{warn:noop}};
 const checks=async()=>{
   current="test";
@@ -59,14 +60,62 @@ const checks=async()=>{
   assert.equal(minutesOf(dayData(d),changed),40);
   setDay(d,manualEntry(changed,55));
   addListening(20*60);
-  assert.equal(minutesOf(dayData(d),changed),55);
-  assert.equal(sumTotals([d],habitsOn(d)).read,55);
+  assert.equal(minutesOf(dayData(d),changed),75);
+  assert.equal(sumTotals([d],habitsOn(d)).read,75);
   const lengths=(a,b,live)=>comparisonDays(Array(a),Array(b),live).map(x=>x.length).join(",");
   assert.equal(lengths(3,7,true),"3,3");
   assert.equal(lengths(30,28,true),"28,28");
   assert.equal(lengths(31,28,false),"31,28");
   renderSummary();
-  assert.match($("#sumBars").innerHTML,/55 min/);
+  assert.match($("#sumBars").innerHTML,/1 h 15 min/);
+  assert.equal(fmtMin(7524),"125 h 24 min");
+  assert.equal(fmtMin(90),"1 h 30 min");
+  assert.equal(fmtMin(120),"2 h");
+  assert.equal(fmtDuration(90),"1 min 30 s");
+  editTime(changed,d,20*60,false);
+  addListening(35*60);
+  editTime(changed,d,15*60,true);
+  assert.equal(totalSeconds(dayData(d),changed),4200);
+  $("#toast").children.at(-1).onclick();
+  assert.equal(totalSeconds(dayData(d),changed),3300);
+  const med=habitsOn(d)[1];
+  const realNow=Date.now;
+  let clock=new Date(d).setHours(10,30,0,0);
+  Date.now=()=>clock;
+  watchToggle(med);
+  clock+=300000;
+  assert.equal(watchSeconds(readWatch()),300);
+  watchToggle(med);
+  clock+=600000;
+  assert.equal(watchSeconds(readWatch()),300);
+  watchToggle(med);clock+=299000;
+  saveWatch();
+  assert.equal(watch,null);
+  assert.equal(totalSeconds(dayData(d),med),599);
+  assert.equal(isDone(d,med.k),false);
+  watchToggle(med);clock+=1000;saveWatch();saveWatch();
+  assert.equal(totalSeconds(dayData(d),med),600);
+  assert.equal(isDone(d,med.k),true);
+  watchToggle(changed);clock+=25000;pauseForAuto("read");
+  assert.equal(watch.start,0);
+  clock+=60000;
+  saveWatch();
+  assert.equal(totalSeconds(dayData(d),changed),3325);
+  const midnight=d.getTime();
+  clock=midnight-5000;watchToggle(med);clock+=17000;
+  const originalWrite=localStorage.setItem;
+  localStorage.setItem=()=>{throw Error("Quota")};
+  saveWatch();
+  assert.ok(watch);
+  assert.equal(totalSeconds(dayData(d),med),600);
+  localStorage.setItem=originalWrite;
+  saveWatch();
+  assert.equal(totalSeconds(dayData(y),med),5);
+  assert.equal(totalSeconds(dayData(d),med),612);
+  Date.now=realNow;
+  current="start";renderStart();
+  assert.match($("#sRemaining").textContent,/2 min/);
+  current="test";
 
   saveSentence(d,"Zdanie");saveSentence(d,"");
   $("#toast").children.at(-1).onclick();
@@ -135,6 +184,47 @@ const checks=async()=>{
   await $("#impFile").change({target:{files:[{text:async()=>JSON.stringify(backup)}]}});
   assert.equal(coverData("x"),"backup");
   assert.equal(blobs.get("cover:x"),"backup");
+
+  // Directory and file APIs simulated without touching real user files.
+  let writes=0,closed=0,permission="prompt",json="",failClose=false;
+  const dir={name:"Kopie",queryPermission:async()=>permission,
+    async getFileHandle(name,opts){
+      if(!opts)throw Object.assign(Error(),{name:"NotFoundError"});
+      return {createWritable:async()=>({
+        async write(t){writes++;json=t},
+        async close(){if(failClose)throw Error("Disk full");closed++},
+        async abort(){}
+      })};
+    }};
+  syncState="ok";weekly={dir,uid:S.session.uid};
+  await idb.putBlob(WEEKLY_KEY,weekly);
+  await checkWeekly();
+  assert.equal(writes,0);
+  assert.equal(weeklyPermission,true);
+  permission="granted";
+  syncState="off";await checkWeekly();assert.equal(writes,0);
+  syncState="ok";failClose=true;await checkWeekly();
+  assert.equal(weekly.week,undefined);
+  assert.equal(closed,0);
+  failClose=false;
+  await Promise.all([checkWeekly(),checkWeekly()]);
+  await checkWeekly();
+  assert.equal(closed,1);
+  assert.equal(writes,2);
+  assert.equal(weekly.week,weekKey(today()));
+  assert.match(weekly.file,/^HUB-tydzien-.*[.]json$/);
+  const payload=JSON.parse(json);
+  assert.equal(payload.app,"hub");
+  assert.equal(payload.kv[key].v,"backup");
+  assert.equal(payload.kv[day].v.medTotalSec,612);
+  assert.equal(payload.session,undefined);
+  assert.equal(payload.kv[WEEKLY_KEY],undefined);
+  assert.equal(payload.cfg,undefined);
+  weekly={dir,uid:S.session.uid,week:"2000-01-03"};
+  await idb.putBlob(WEEKLY_KEY,weekly);
+  await checkWeekly();assert.equal(closed,2);
+  assert.equal(weekKey(new Date(2026,11,27)),"2026-12-21");
+  assert.equal(weekKey(new Date(2026,11,28)),"2026-12-28");
 };
 await runInNewContext(source.split("/* ================= boot")[0]+"\n("+checks.toString()+")()",app);
 console.log("HUB OK");

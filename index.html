@@ -97,7 +97,17 @@ input[type=text],input[type=email],input[type=password],input[type=url]{font:inh
 .check svg{width:22px;height:22px;opacity:0}
 .habit.done .check{background:var(--c)} .habit.done .check svg{opacity:1}
 .habit.min .check{background:color-mix(in srgb,var(--c) 35%,transparent)} .habit.min .check svg{opacity:1}
-.hname{font-weight:600;font-size:16px;min-width:0}
+.hname{font-weight:600;font-size:16px;min-width:0;overflow-wrap:anywhere;display:flex;align-items:center;gap:8px}
+.watchStart{display:inline-grid;place-items:center;flex:none;color:var(--c);border:0;background:var(--soft);border-radius:50%;width:34px;height:34px;cursor:pointer}
+.watchStart svg{width:16px;height:16px;fill:currentColor}
+.watchPanel{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+.watchPanel output{margin-right:auto;font:600 16px var(--f-mono);color:var(--c);font-variant-numeric:tabular-nums}
+.watchPanel .chip,.other .chip{min-height:34px}
+.watchPanel .finish{background:var(--c);color:var(--surface);border-color:var(--c)}
+.habit .other{flex-wrap:wrap}
+.habit .other input{font-size:16px}
+.habit .hextra{grid-column:1/-1}
+.habit .hextra .chip{min-height:32px}
 .hsub{color:var(--muted);font-size:13px;min-width:0}
 .streak{font-family:var(--f-mono);font-size:13px;color:var(--c);text-align:right;grid-row:span 2;white-space:nowrap}
 .streak small{display:block;color:var(--muted);font-size:11px;font-family:var(--f-body)}
@@ -189,7 +199,11 @@ h2 .sc{font-family:var(--f-mono);letter-spacing:0;text-transform:none;color:var(
 .ytile .k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--c);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ytile .big{font-family:var(--f-display);font-size:26px;line-height:1.05;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
 .ytile .sub{font-size:12px;color:var(--muted)}
-@media (max-width:360px){.ytile .big{font-size:22px}}
+@media (max-width:600px){
+  .ytile .big{font-size:clamp(17px,4.9vw,22px);white-space:normal;text-wrap:balance}
+  .mb .ml{flex-wrap:wrap;gap:3px}
+  .mb .ml b{white-space:normal}
+}
 .linkbtn{background:none;border:none;padding:0;color:var(--fg);font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .mb .bar{height:4px;border-radius:4px;background:var(--soft);overflow:hidden}
 .mb .bar span{display:block;height:100%;background:var(--c)}
@@ -308,7 +322,7 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
       <small id="sShield"></small>
     </div>
   </section>
-  <section><h2>Dzisiaj<span class="sc" id="sScore"></span></h2><div class="mini habits" id="sHabits"></div>
+  <section><h2>Dzisiaj<span class="sc" id="sScore"></span></h2><p class="status" style="margin:0 0 10px" id="sRemaining"></p><div class="mini habits" id="sHabits"></div>
     <div class="note"><label for="sNote">Zdanie Dnia</label><input type="text" id="sNote" maxlength="280" autocomplete="off"></div></section>
   <button class="card weekcard" data-go="habits" aria-label="Ostatnie 7 dni i ten miesiąc, otwórz Nawyki">
     <div class="week" id="sWeek"></div>
@@ -324,6 +338,7 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
     </button>
   </section>
   <p class="status" id="sBackup" hidden>Ostatnia kopia: <span id="sBackupAge"></span> · <button class="linkbtn" id="sBackupBtn">Zrób teraz</button></p>
+  <button class="linkbtn status" id="weeklyAlert" hidden data-go="settings">Kopia tygodniowa wymaga uwagi · Ustawienia</button>
   <p class="status" id="sSync"></p>
 </main>
 
@@ -454,6 +469,16 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
       <label class="btn sec" for="impFile">Importuj kopię</label>
       <input type="file" id="impFile" accept=".json,application/json" hidden>
     </div>
+    <div id="weeklyBox" hidden style="margin-top:18px">
+      <b>Cotygodniowa kopia na tym Macu</b>
+      <p class="status">Przy pierwszym otwarciu HUB w tygodniu (od poniedziałku) zapiszę osobny plik JSON po synchronizacji. Wybierz prywatny folder na dysku Maca. Kopia zawiera wpisy i postępy, bez MP3 i danych logowania.</p>
+      <p class="status" id="weeklyStatus" role="status"></p>
+      <div class="row">
+        <button class="btn sec" id="weeklyChoose">Wybierz folder</button>
+        <button class="btn sec" id="weeklyAllow" hidden>Zezwól na zapis</button>
+        <button class="chip ghost" id="weeklyOff" hidden>Wyłącz</button>
+      </div>
+    </div>
   </section>
   <section class="card">
     <h2>Aplikacja</h2>
@@ -468,7 +493,7 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
 
 <script>
 "use strict";
-const APP_VERSION="1.14.0";
+const APP_VERSION="1.15.0";
 const $=s=>document.querySelector(s);
 const BASE_HABITS=[
   {k:"read",name:"Czytanie",base:20,opts:[20,30,40]},
@@ -539,8 +564,8 @@ async function rest(path,opt){
 let syncing=false,syncAgain=false,syncTimer=null,syncState="idle",syncErr="";
 function queueSync(ms){clearTimeout(syncTimer);syncTimer=setTimeout(sync,ms==null?2000:ms)}
 async function sync(){
-  if(!S.session||!cfg().url){paintSync();return}
-  if(!navigator.onLine){syncState="off";paintSync();return}
+  if(!S.session||!cfg().url){paintSync();checkWeekly();return}
+  if(!navigator.onLine){syncState="off";paintSync();checkWeekly();return}
   if(syncing){syncAgain=true;return}
   syncing=true;syncState="busy";paintSync();
   try{
@@ -553,7 +578,7 @@ async function sync(){
     }
     S.lastSync=Date.now();saveLocal();syncState="ok";syncErr="";
   }catch(e){console.warn(e);syncState=S.session?"err":"idle";syncErr=String(e.message||e)}
-  finally{syncing=false;paintSync();if(syncAgain){syncAgain=false;queueSync(500)}}
+  finally{syncing=false;paintSync();checkWeekly();if(syncAgain){syncAgain=false;queueSync(500)}}
 }
 async function push(failed){
   const dirty=Object.entries(S.kv).filter(([k,e])=>e.d&&!failed.has(k)&&!(k.startsWith("bcov:")&&e.v===1&&!coverData(k.slice(5))));
@@ -619,14 +644,17 @@ let sel=today(),view=new Date(sel.getFullYear(),sel.getMonth(),1);
 function dayData(d){return get("h:"+keyOf(d))||{}}
 /* A day is merged field by field: every field remembers when it was last changed (_t),
    so a note written on the Mac and a habit ticked on the iPhone both survive. */
-function patchDay(d,patch,quiet){
+function patchedDay(d,patch){
   const now=Date.now(),cur=Object.assign({},dayData(d)),t=Object.assign({},cur._t||{}),prev=S.kv["h:"+keyOf(d)];
   // fields saved before per-field times existed keep the old record time, so they can't look "just changed"
   for(const f in cur)if(f!=="_t"&&t[f]==null)t[f]=prev?prev.t:0;
   for(const k in patch){const v=patch[k];if(v===null||v===undefined)delete cur[k];else cur[k]=v;t[k]=now}
-  cur._t=t;(quiet?putQuiet:put)("h:"+keyOf(d),cur);
+  cur._t=t;return cur;
 }
-function setDay(d,patch){patchDay(d,patch);renderAll()}
+function patchDay(d,patch,quiet){
+  return (quiet?putQuiet:put)("h:"+keyOf(d),patchedDay(d,patch));
+}
+function setDay(d,patch){const ok=patchDay(d,patch);renderAll();return ok}
 function fieldT(rec,f){const t=rec.v&&rec.v._t;if(t&&t[f]!=null)return t[f];return (rec.v&&f in rec.v)?rec.t:0}
 function mergeDay(a,b){ // a, b: {v,t}; per field the later change wins (a deletion counts as a change)
   const va=a.v||{},vb=b.v||{},o={},t={};
@@ -659,16 +687,33 @@ function habitsOn(d){return habitsAll().filter(h=>isOn(h,d)).map(h=>h.goals?{...
 function hcol(h){return BUILTIN_COL[h.k]||"var(--h"+((h.c||0)%6)+")"}
 function minutesOf(v,h){
   const k=h.k,manual=v[k+"Min"]||0;
+  if(Number.isFinite(v[k+"TotalSec"]))return v[k+"TotalSec"]/60;
   const tracked=(k==="read"?v.abSec:k==="lang"?v.langSec:0)||0;
   if(!v[k+"Auto"]&&manual)return manual;
   if(!v[k])return tracked/60;
   return Math.max(manual||h.initialBase||h.base,tracked/60);
 }
-function manualEntry(h,minutes){
-  const k=h.k;
-  return {[k]:minutes>=h.base?"done":null,[k+"Min"]:minutes||null,[k+"Auto"]:null};
+// 1.15 records an exact total. Legacy days keep their original interpretation until edited.
+function timeEntry(h,seconds,automatic=false){
+  const k=h.k,total=Math.max(0,Math.round(seconds));
+  return {[k]:total>=h.base*60?"done":null,[k+"TotalSec"]:total,
+    [k+"Min"]:Math.floor(total/60)||null,[k+"Auto"]:automatic?1:null};
 }
-const fmtMin=m=>m<60?Math.round(m)+" min":(m<600?(Math.round(m/6)/10).toString().replace(".",","):Math.round(m/60))+" h";
+function manualEntry(h,minutes){return timeEntry(h,minutes*60)}
+function totalSeconds(v,h){return Math.round(minutesOf(v,h)*60)}
+function plusTime(h,d,seconds){
+  const v=dayData(d);
+  return timeEntry(h,totalSeconds(v,h)+seconds);
+}
+function fmtMin(m){
+  const n=Math.round(m);
+  if(m>0&&!n)return "poniżej 1 min";
+  return n<60?n+" min":Math.floor(n/60)+" h"+(n%60?" "+n%60+" min":"");
+}
+function fmtDuration(seconds){
+  const m=Math.floor(seconds/60),s=seconds%60;
+  return s?(m?fmtMin(m)+" ":"")+s+" s":fmtMin(m);
+}
 const allDone=d=>{const hs=habitsOn(d);return hs.length>0&&hs.every(h=>isDone(d,h.k))};
 function weekKey(d){const m=new Date(d);m.setDate(d.getDate()-(d.getDay()+6)%7);return keyOf(m)}
 /* full-day streak with protection: one missed day per week (Mon–Sun) doesn't break the run.
@@ -689,48 +734,140 @@ function streakInfo(){
 }
 const checkSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function habitSub(h,dd){
-  const st=dd[h.k]||"",mins=dd[h.k+"Min"]||0,set=settings();
-  if(st&&dd[h.k+"Auto"])return "Automatycznie "+h.auto+(mins?" · "+mins+" min":"");
-  if(st)return "Zrobione · "+Math.round(minutesOf(dd,h))+" min";
-  if(mins)return mins+" / "+h.base+" min";
-  const prog=h.k==="read"?dd.abSec:h.k==="lang"?dd.langSec:0;
-  if(prog>=60)return (h.k==="read"?"Z audiobooka: ":"Z Lango: ")+Math.floor(prog/60)+" / "+h.base+" min";
-  if(h.k==="read"&&set.book)return set.book+" · "+h.base+" min";
-  if(h.k==="lang"&&set.lang)return set.lang+" · "+h.base+" min";
-  return h.base+" min";
+  const sec=totalSeconds(dd,h),set=settings();
+  if(dd[h.k])return "Zrobione · "+fmtDuration(sec);
+  if(sec)return fmtDuration(sec)+" / "+fmtMin(h.base);
+  if(h.k==="read"&&set.book)return set.book+" · "+fmtMin(h.base);
+  if(h.k==="lang"&&set.lang)return set.lang+" · "+fmtMin(h.base);
+  return fmtMin(h.base);
 }
-let otherOpen=null; // which habit's "Inne" field is open
+let otherOpen=null;
+function editTime(h,d,seconds,add){
+  if(keyOf(d)===keyOf(today())){flushListen();flushLang()}
+  const before=totalSeconds(dayData(d),h);
+  const patch=add?plusTime(h,d,seconds):timeEntry(h,seconds);
+  otherOpen=null;
+  if(!setDay(d,patch))return;
+  const stamp=dayData(d)._t[h.k+"TotalSec"];
+  toast(add?"Dodano "+fmtDuration(seconds):"Ustawiono "+fmtDuration(seconds),()=>{
+    const v=dayData(d);
+    if(v._t?.[h.k+"TotalSec"]!==stamp)return toast("Czas został już zmieniony");
+    setDay(d,timeEntry(h,before));
+  });
+}
 function habitEl(h,d,withExtra){
-  const dd=dayData(d),st=dd[h.k]||"",mins=dd[h.k+"Min"]||0,sk=streak(x=>isDone(x,h.k));
+  const dd=dayData(d),st=dd[h.k]||"",sk=streak(x=>isDone(x,h.k));
   const el=document.createElement("div");
   el.className="habit"+(st?" done":"");el.dataset.k=h.k;el.style.setProperty("--c",hcol(h));
-  el.innerHTML='<button class="check" aria-label="'+h.name+': oznacz jako zrobione" aria-pressed="'+(!!st)+'">'+checkSvg+'</button>'+
+  el.innerHTML='<button class="check" aria-label="'+esc(h.name)+(st?': wyzeruj czas':': zalicz cel')+'" aria-pressed="'+(!!st)+'">'+checkSvg+'</button>'+
     '<div class="hname">'+esc(h.name)+'</div><div class="streak">'+sk+' '+plDays(sk)+'<small>seria</small></div><div class="hsub"></div><div class="hextra"></div>';
   el.querySelector(".hsub").textContent=habitSub(h,dd);
-  el.querySelector(".check").onclick=()=>setDay(d,manualEntry(h,st?0:h.base));
+  el.querySelector(".check").onclick=()=>editTime(h,d,st?0:h.base*60,false);
+  if(keyOf(d)===keyOf(today()))attachWatch(el,h);
   if(withExtra){
     const ex=el.querySelector(".hextra");
-    h.opts.forEach(m=>{const b=document.createElement("button");b.className="chip";b.textContent=m+" min";
-      const on=mins===m&&!dd[h.k+"Auto"];b.setAttribute("aria-pressed",String(on));
-      b.onclick=()=>setDay(d,manualEntry(h,on?0:m));ex.appendChild(b)});
-    // a custom time that isn't one of the buttons shows as its own pressed button
-    const custom=mins&&!h.opts.includes(mins)&&!dd[h.k+"Auto"];
-    if(custom){const c=document.createElement("button");c.className="chip";c.textContent=mins+" min";c.setAttribute("aria-pressed","true");
-      c.onclick=()=>setDay(d,manualEntry(h,0));ex.appendChild(c)}
+    h.opts.forEach(m=>{
+      const b=document.createElement("button");b.className="chip";b.textContent="+"+fmtMin(m);
+      b.onclick=()=>editTime(h,d,m*60,true);ex.appendChild(b);
+    });
     const ob=document.createElement("button");ob.className="chip ghost";ob.textContent="Inne";ob.setAttribute("aria-expanded",String(otherOpen===h.k));
     ob.onclick=()=>{otherOpen=otherOpen===h.k?null:h.k;renderHabits();const i=document.querySelector('.other input');if(i)i.focus()};ex.appendChild(ob);
     if(otherOpen===h.k){
       const f=document.createElement("form");f.className="other";
-      f.innerHTML='<input type="number" inputmode="numeric" min="1" max="600" placeholder="minuty" aria-label="'+h.name+': ile minut"><span>min</span><button class="chip" type="submit" aria-pressed="true">Zapisz</button>';
-      f.querySelector("input").value=custom?mins:"";
-      f.onsubmit=e=>{e.preventDefault();const v=Math.round(Number(f.querySelector("input").value));
-        if(!(v>=1&&v<=600)){toast("Wpisz od 1 do 600 minut");return}
-        otherOpen=null;setDay(d,manualEntry(h,v))};
+      f.innerHTML='<input type="number" inputmode="numeric" min="0" max="1440" required placeholder="minuty" aria-label="Liczba minut"><button class="chip" type="submit">Dodaj</button><button class="chip ghost" type="button">Ustaw sumę</button>';
+      const apply=add=>{
+        const v=f.querySelector("input").valueAsNumber;
+        if(!Number.isInteger(v)||v<(add?1:0)||v>1440)return toast("Podaj pełne minuty, maksymalnie 1440");
+        editTime(h,d,v*60,add);
+      };
+      f.onsubmit=e=>{e.preventDefault();apply(true)};
+      f.querySelector('button[type="button"]').onclick=()=>apply(false);
       ex.appendChild(f);
     }
   }
   return el;
 }
+
+// One local stopwatch. Only saved time is synchronized. Pauses survive a reload.
+const WATCH_KEY="hub_watch_v1";
+function readWatch(){
+  try{const w=JSON.parse(localStorage.getItem(WATCH_KEY));return w&&w.k&&w.parts?w:null}catch(e){return null}
+}
+let watch=readWatch();
+function writeWatch(next){
+  try{if(next)localStorage.setItem(WATCH_KEY,JSON.stringify(next));else localStorage.removeItem(WATCH_KEY)}
+  catch(e){toast("Nie można zapisać stopera na urządzeniu");return false}
+  watch=next;return true;
+}
+function pausedWatch(w,now=Date.now()){
+  if(!w.start)return w;
+  const parts={...w.parts};
+  let t=w.start;
+  while(t<now){
+    const date=new Date(t),key=keyOf(date);
+    date.setHours(24,0,0,0);
+    const end=Math.min(now,date.getTime());
+    parts[key]=(parts[key]||0)+end-t;t=end;
+  }
+  return {...w,start:0,parts};
+}
+function watchSeconds(w,now=Date.now()){
+  return Math.floor((Object.values(w.parts).reduce((a,b)=>a+b,0)+(w.start?Math.max(0,now-w.start):0))/1000);
+}
+function watchToggle(h){
+  if(watch&&watch.k!==h.k)return toast("Najpierw zakończ stoper: "+watch.name);
+  if(watch?.start)writeWatch(pausedWatch(watch));
+  else{
+    if(h.k==="read"&&A.paused===false)return toast("Audiobook już mierzy czas czytania");
+    writeWatch({...watch,k:h.k,name:h.name,start:Date.now(),parts:watch?.parts||{}});
+  }
+  renderAll();
+}
+function pauseForAuto(k){
+  if(watch?.k===k&&watch.start&&writeWatch(pausedWatch(watch))){
+    toast("Stoper wstrzymany. Czas liczy się automatycznie.");renderAll();
+  }
+}
+function saveWatch(){
+  if(!watch)return;
+  if(stable(watch)!==stable(readWatch())){watch=readWatch();renderAll();return}
+  const w=pausedWatch(watch),seconds=watchSeconds(w);
+  if(seconds<1)return toast("Stoper nie odmierzył jeszcze sekundy");
+  if(seconds>6*3600&&!confirm("Dodać "+fmtDuration(seconds)+" do nawyku „"+w.name+"”?"))return;
+  const edits=[];
+  let carry=0;
+  for(const [key,ms] of Object.entries(w.parts)){
+    const d=new Date(key+"T00:00:00"),h=habitsOn(d).find(x=>x.k===w.k);
+    if(!h)return toast("Przywróć nawyk przed zapisaniem czasu");
+    const sec=Math.floor((ms+carry)/1000);carry=(ms+carry)%1000;
+    if(sec)edits.push([d,plusTime(h,d,sec)]);
+  }
+  // Commit all affected days together before removing the recoverable local stopwatch.
+  const old=S.kv,updated={...old};
+  for(const [d,patch] of edits)updated["h:"+keyOf(d)]={v:patchedDay(d,patch),d:1,t:Date.now()};
+  S.kv=updated;
+  if(!saveLocal()){S.kv=old;return}
+  writeWatch(null);
+  queueSync(300);renderAll();toast("Dodano "+fmtDuration(seconds));
+}
+function attachWatch(el,h){
+  if(watch?.k!==h.k){
+    const b=document.createElement("button");b.className="watchStart";
+    b.setAttribute("aria-label","Uruchom stoper · "+h.name);
+    b.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3 Q5 1 7 2 L18 9 Q19 10 18 11 L7 18 Q5 19 5 17Z"/></svg>';
+    b.onclick=()=>watchToggle(h);el.querySelector(".hname").appendChild(b);return;
+  }
+  const panel=document.createElement("div");panel.className="watchPanel";
+  panel.innerHTML='<output aria-live="off">'+fmtT(watchSeconds(watch))+'</output><button class="chip toggle">'+(watch.start?"Pauza":"Wznów")+'</button><button class="chip finish">Zapisz</button><button class="chip ghost cancel" aria-label="Odrzuć sesję">✕</button>';
+  panel.querySelector(".toggle").onclick=()=>watchToggle(h);
+  panel.querySelector(".finish").onclick=saveWatch;
+  panel.querySelector(".cancel").onclick=()=>{if(confirm("Odrzucić czas tej sesji?")&&writeWatch(null))renderAll()};
+  el.appendChild(panel);
+}
+setInterval(()=>{
+  if(watch?.start&&!document.hidden)document.querySelectorAll(".watchPanel output").forEach(el=>el.textContent=fmtT(watchSeconds(watch)));
+},1000);
+window.addEventListener("storage",e=>{if(e.key===WATCH_KEY){watch=readWatch();renderAll()}});
 function dateLabel(d){return DOW_FULL[d.getDay()]+", "+d.getDate()+" "+MONTHS_GEN[d.getMonth()]+" "+d.getFullYear()}
 function saveSentence(d,txt){
   const old=dayData(d).note;
@@ -769,8 +906,8 @@ function renderLegend(){
   $("#legend").innerHTML=hs.map(h=>'<span><i style="background:'+hcol(h)+'"></i>'+esc(h.name.toLowerCase())+'</span>').join("")+'<span><i class="nmark"></i>wpis w dzienniku</span>';
   const on=habitsOn(today()),rd=on.find(h=>h.k==="read"),lg=on.find(h=>h.k==="lang");
   const auto=[lg&&(lg.base+" min nauki w Lango zalicza „"+lg.name+"”"),rd&&(rd.base+" min słuchania audiobooka zalicza „"+rd.name+"”")].filter(Boolean);
-  $("#ruleText").innerHTML='<p><b>Cel bazowy:</b> '+on.map(h=>esc(h.name)+" "+h.base+" min").join(", ")+'. Kółko zapisuje cel z danego dnia. Przyciski i „Inne” zapisują wybrany czas. Czas poniżej celu zwiększa statystyki, ale nie zalicza nawyku.</p>'+
-    (auto.length?'<p><b>Automatycznie:</b> '+esc(auto.join(", a "))+'. Ręcznie wybrany czas zastępuje pomiar.</p>':'')+
+  $("#ruleText").innerHTML='<p><b>Cel bazowy:</b> '+on.map(h=>esc(h.name)+" "+h.base+" min").join(", ")+'. Kółko zalicza cel. Przyciski z plusem dodają minuty. W „Inne” możesz ustawić sumę dnia. Stoper ▶ dolicza sesję po wybraniu „Zapisz”. Czas poniżej celu zwiększa statystyki, ale nie zalicza nawyku.</p>'+
+    (auto.length?'<p><b>Automatycznie:</b> '+esc(auto.join(", a "))+'. Kolejne sesje sumują się.</p>':'')+
     '<p><b>Ochrona serii 🛡:</b> jeden opuszczony dzień w tygodniu (pon–nd) nie przerywa serii pełnych dni. Taki dzień nie dolicza się do serii. Nawyki zmienisz w ⚙ Ustawieniach.</p>';
 }
 function monthDays(v){const t=today();const elapsed=v>t?0:(v.getFullYear()===t.getFullYear()&&v.getMonth()===t.getMonth()?t.getDate():new Date(v.getFullYear(),v.getMonth()+1,0).getDate());const a=[];for(let i=1;i<=elapsed;i++)a.push(new Date(v.getFullYear(),v.getMonth(),i));return a}
@@ -834,7 +971,7 @@ function renderSummary(){
   for(let y=0;y<=top;y+=step){const yy=(T+ph-(y/top)*ph).toFixed(1);g+='<line class="gl" x1="'+L+'" x2="'+(W-R)+'" y1="'+yy+'" y2="'+yy+'"/><text x="'+(L-5)+'" y="'+(+yy+4)+'" text-anchor="end">'+(y&&y%60===0?y/60+"h":y)+'</text>'}
   days.forEach((d,i)=>{const x=L+i*cw+(cw-bw)/2,fut=d>t,isT=keyOf(d)===keyOf(t);let y=T+ph,rects='';
     hs.forEach((h,j)=>{const m=vals[i][j];if(!m)return;const hh=m/top*ph;y-=hh;rects+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(1,hh-1).toFixed(1)+'" rx="2" style="fill:'+hcol(h)+'"/>'});
-    const tip=d.getDate()+" "+MONTHS_GEN[d.getMonth()]+": "+(hs.map((h,j)=>vals[i][j]?h.name+" "+Math.round(vals[i][j])+" min":null).filter(Boolean).join(", ")||"nic");
+    const tip=d.getDate()+" "+MONTHS_GEN[d.getMonth()]+": "+(hs.map((h,j)=>vals[i][j]?h.name+" "+fmtMin(vals[i][j]):null).filter(Boolean).join(", ")||"nic");
     const lab=sumMode==="week"?DOW[i]:(d.getDate()===1||d.getDate()%5===0?String(d.getDate()):"");
     g+='<g class="col" data-day="'+keyOf(d)+'"'+(fut?' opacity=".35"':'')+'><title>'+esc(tip)+'</title><rect class="bg" x="'+(L+i*cw).toFixed(1)+'" y="'+T+'" width="'+cw.toFixed(1)+'" height="'+(ph+B)+'"/>'+rects+
       (lab?'<text x="'+(L+i*cw+cw/2).toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle"'+(isT?' style="fill:var(--fg);font-weight:700"':'')+'>'+lab+'</text>':'')+'</g>'});
@@ -849,7 +986,10 @@ let setT;["sBook","sLang"].forEach(id=>$("#"+id).addEventListener("input",()=>{c
 /* auto-ticks: the habit's base goal, counted in minutes of real time */
 function autoTick(k,secField,sec){
   if(sec<=0)return;const d=today(),dd=dayData(d),h=habitsOn(d).find(x=>x.k===k),p={[secField]:Math.round((dd[secField]||0)+sec)};
-  if(h&&p[secField]>=h.base*60&&(dd[k+"Auto"]||(!dd[k]&&!dd[k+"Min"]))){p[k]="done";p[k+"Auto"]=1;p[k+"Min"]=Math.floor(p[secField]/60)}
+  if(h){
+    const total=totalSeconds(dd,h)+Math.round(sec);
+    Object.assign(p,timeEntry(h,total,true));
+  }
   patchDay(d,p,true);
 }
 function addListening(sec){autoTick("read","abSec",sec)}
@@ -1099,7 +1239,7 @@ A.addEventListener("timeupdate",()=>{
   if(listenAcc>=15){flushListen();renderStartLight()}
   saveProgress(false);paintPlayerTime();checkSleep();
 });
-A.addEventListener("play",()=>{lastTick=performance.now();renderPlayer()});
+A.addEventListener("play",()=>{pauseForAuto("read");lastTick=performance.now();renderPlayer()});
 A.addEventListener("pause",()=>{lastTick=0;flushListen();saveProgress(true);queueSync(1500);renderPlayer();renderStart();renderAudio()});
 A.addEventListener("ended",async()=>{
   if(!cur)return;flushListen();
@@ -1236,6 +1376,8 @@ function renderStart(){
   $("#sDate").textContent=dateLabel(t);
   const hsT=habitsOn(t),doneN=hsT.filter(x=>dd[x.k]).length;
   $("#sScore").textContent=doneN+" z "+hsT.length+" zrobione";
+  const remaining=hsT.reduce((s,h)=>s+(dd[h.k]?0:Math.max(0,h.base*60-totalSeconds(dd,h))),0);
+  $("#sRemaining").textContent=remaining?"Do pełnego dnia brakuje "+fmtMin(Math.ceil(remaining/60))+".":"Wszystkie nawyki zrobione.";
   const si=streakInfo(),sn=si.cur,best=Math.max(si.best,sn),fullToday=allDone(t);
   $("#sStreakN").textContent=sn;
   $("#sStreakL").textContent=(sn===1?"pełny dzień":"pełnych dni")+" z rzędu";
@@ -1309,6 +1451,7 @@ function renderHabitEdit(){
     bs.onchange=()=>{const v=Math.round(Number(bs.value));if(!(v>=1&&v<=600)){toast("Cel: od 1 do 600 minut");bs.value=h.base;return}upd(x=>changeGoal(x,v));setLab(v)};
     op.onchange=()=>{const a=parseOpts(op.value,Number(bs.value)||h.base);op.value=a.join(", ");upd(()=>({opts:a}))};
     del.onclick=()=>{
+      if(watch?.k===h.k)return toast("Najpierw zakończ stoper");
       if(on.length<=1){toast("Zostaw przynajmniej jeden nawyk");return}
       if(!confirm("Usunąć nawyk „"+h.name+"”? Zniknie od dziś, a jego historia zostanie."))return;
       const y=today();y.setDate(y.getDate()-1);
@@ -1336,17 +1479,116 @@ $("#loginBtn").onclick=async()=>{
 async function login(email,pw){await authCall("password",{email:email,password:pw})}
 $("#logoutBtn").onclick=()=>{if(!confirm("Wylogować? Dane zostaną na tym urządzeniu, ale przestaną się synchronizować."))return;S.session=null;saveLocal();renderSettings()};
 $("#syncNow").onclick=()=>sync();
+function backupPayload(){
+  const kv={},missing=[];
+  for(const [key,entry] of Object.entries(S.kv)){
+    let v=entry.v;
+    if(key.startsWith("bcov:")&&v){
+      v=coverData(key.slice(5));
+      if(!v){missing.push(key);continue}
+    }
+    kv[key]={v,t:entry.t};
+  }
+  return {missing,data:{app:"hub",v:1,exported:new Date().toISOString(),kv}};
+}
 async function exportBackup(){
   await coverQueue;
-  const missing=Object.keys(S.kv).filter(k=>k.startsWith("bcov:")&&get(k)&&!coverData(k.slice(5)));
+  const {missing,data}=backupPayload();
   if(missing.length&&!confirm("Brakuje okładek ("+missing.length+"). Zapisać niepełną kopię bez nich?"))return;
-  const kv={};Object.entries(S.kv).forEach(([k,e])=>kv[k]={v:k.startsWith("bcov:")&&e.v?(coverData(k.slice(5))||e.v):e.v,t:e.t});
-  for(const k of missing)delete kv[k];
-  const blob=new Blob([JSON.stringify({app:"hub",v:1,exported:new Date().toISOString(),kv},null,1)],{type:"application/json"});
+  const blob=new Blob([JSON.stringify(data,null,1)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="hub-kopia-"+keyOf(today())+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
   if(!missing.length)put("backup",{at:Date.now()});
   renderAll(); // synced, so a backup made on the Mac also clears the reminder on the iPhone
 }
+// Directory handles and the weekly receipt stay in this browser's IndexedDB only.
+const WEEKLY_KEY="hub-weekly-folder-v1";
+const isMac=!isIOS&&/Mac/.test(navigator.platform||navigator.userAgent);
+const canChoose=isMac&&typeof window.showDirectoryPicker==="function";
+let weekly=null,weeklyBusy=false,weeklyNote="",weeklyPermission=false;
+function paintWeekly(){
+  $("#weeklyBox").hidden=!isMac;
+  if(!isMac)return;
+  $("#weeklyChoose").hidden=!canChoose;
+  $("#weeklyChoose").disabled=weeklyBusy;
+  $("#weeklyChoose").textContent=weekly?"Zmień folder":"Wybierz folder";
+  $("#weeklyOff").hidden=!weekly;
+  $("#weeklyOff").disabled=weeklyBusy;
+  $("#weeklyAllow").hidden=!weeklyPermission;
+  $("#weeklyAlert").hidden=!weekly||!weeklyNote;
+  const info=weekly?"Folder „"+weekly.dir.name+"”"+(weekly.file?" · ostatni plik: "+weekly.file:""):"Kopia tygodniowa wyłączona.";
+  $("#weeklyStatus").textContent=!canChoose?"W tej przeglądarce możesz eksportować ręcznie. Do automatycznego zapisu otwórz HUB w Chrome lub Edge na Macu.":info+(weeklyNote?" · "+weeklyNote:"");
+}
+async function writeWeek(dir,week,data){
+  const name="HUB-tydzien-"+week+".json";
+  // An existing backup must never be truncated, even if the browser lost its receipt.
+  let file=name;
+  try{
+    await dir.getFileHandle(name);
+    file="HUB-tydzien-"+week+"-"+crypto.randomUUID()+".json";
+  }catch(e){if(e.name!=="NotFoundError")throw e}
+  const handle=await dir.getFileHandle(file,{create:true});
+  const stream=await handle.createWritable();
+  try{
+    await stream.write(JSON.stringify(data,null,1));
+    await stream.close();
+  }catch(err){try{await stream.abort()}catch(e){}throw err}
+  return file;
+}
+async function checkWeekly(){
+  if(!weekly||weeklyBusy||weekly.week===weekKey(today())||document.hidden||syncing)return;
+  weeklyBusy=true;paintWeekly();
+  const run=async()=>{
+    weekly=await idb.getBlob(WEEKLY_KEY);
+    const week=weekKey(today());
+    weeklyNote="";weeklyPermission=false;
+    if(!weekly||weekly.week===week)return;
+    if(weekly.uid!==(S.session?.uid||"")){weeklyNote="Zaloguj się na konto, dla którego wybrano folder.";return}
+    if(S.session&&(syncState!=="ok"||!navigator.onLine)){weeklyNote="Czekam na synchronizację.";return}
+    if(await weekly.dir.queryPermission({mode:"readwrite"})!=="granted"){
+      weeklyPermission=true;weeklyNote="Zezwól ponownie na zapis w folderze.";return;
+    }
+    await coverQueue;
+    const {missing,data}=backupPayload();
+    if(missing.length){weeklyNote="Brakujące okładki. Ponowię próbę po synchronizacji.";return}
+    if(!Object.keys(data.kv).some(k=>k!=="backup")){weeklyNote="Brak danych do zapisania.";return}
+    const file=await writeWeek(weekly.dir,week,data);
+    const receipt={...weekly,week,file};
+    await idb.putBlob(WEEKLY_KEY,receipt);
+    weekly=receipt;
+    put("backup",{at:Date.now()});
+    $("#sBackup").hidden=true;
+    toast("Kopia tygodniowa zapisana na Macu");
+  };
+  try{
+    if(navigator.locks)await navigator.locks.request(WEEKLY_KEY,run);else await run();
+  }catch(e){console.warn("Kopia tygodniowa",e);weeklyNote="Nie udało się zapisać kopii. Sprawdź folder i wolne miejsce."}
+  finally{weeklyBusy=false;paintWeekly()}
+}
+async function loadWeekly(){
+  if(canChoose)try{weekly=await idb.getBlob(WEEKLY_KEY)}catch(e){weeklyNote="Nie można odczytać ustawień kopii."}
+  paintWeekly();
+  checkWeekly();
+}
+$("#weeklyChoose").onclick=async()=>{
+  try{
+    const dir=await window.showDirectoryPicker({mode:"readwrite",id:"hub-weekly"});
+    const next={dir,uid:S.session?.uid||""};
+    await idb.putBlob(WEEKLY_KEY,next);
+    weekly=next;weeklyNote="";weeklyPermission=false;paintWeekly();
+    if(S.session)await sync();
+    await checkWeekly();
+  }catch(e){if(e.name!=="AbortError")toast("Nie udało się wybrać folderu do zapisu")}
+};
+$("#weeklyAllow").onclick=async()=>{
+  try{if(await weekly.dir.requestPermission({mode:"readwrite"})==="granted")await checkWeekly()}
+  catch(e){toast("Wybierz folder ponownie")}
+};
+$("#weeklyOff").onclick=async()=>{
+  try{
+    await idb.delBlob(WEEKLY_KEY);
+    weekly=null;weeklyPermission=false;weeklyNote="";paintWeekly();toast("Wyłączono kopie. Zapisane pliki pozostają na dysku.");
+  }catch(e){toast("Nie udało się wyłączyć kopii")}
+};
 $("#expBtn").onclick=exportBackup;
 $("#sBackupBtn").onclick=exportBackup;
 $("#impFile").addEventListener("change",async e=>{
@@ -1569,6 +1811,7 @@ function go(v,dir){
   VIEWS.forEach(x=>$("#v-"+x).hidden=x!==v);
   document.querySelectorAll("[data-v]").forEach(b=>{if(b.dataset.v===v)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   document.body.style.overflow=v==="lango"?"hidden":"";
+  if(v==="lango")pauseForAuto("lang");
   if(v==="lango"&&!langoLoaded){ // pull the other device's progress first, then start Lango
     langoLoaded=true;
     Promise.race([sync(),new Promise(r=>setTimeout(r,2500))]).then(()=>{applyLangoToFrame();langoRaw=readLS();frameReady=true;$("#langoFrame").src="lango.html"});
@@ -1616,7 +1859,7 @@ window.addEventListener("resize",()=>{if(current==="habits")renderSummary()});
   langoRaw=readLS();
   setHH();
   let v="start";try{v=sessionStorage.getItem("hub_view")||"start"}catch(e){}
-  go(v);loadBooks();queueCover(loadCovers).then(renderAll);
+  go(v);loadBooks();queueCover(loadCovers).then(renderAll);loadWeekly();
   sync();
   setInterval(()=>{if(!document.hidden)sync()},60000);
   window.addEventListener("online",()=>sync());
