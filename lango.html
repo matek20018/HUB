@@ -223,6 +223,33 @@
   @keyframes pulse{0%{box-shadow:0 0 0 0 var(--accent-soft)}70%{box-shadow:0 0 0 20px transparent}100%{box-shadow:0 0 0 0 transparent}}
   footer{max-width:1080px;margin:0 auto;padding:24px 18px 40px;color:var(--ink-faint);font-family:var(--mono);font-size:11.5px;border-top:1px solid var(--line)}
   ::selection{background:var(--accent);color:var(--on-accent,#fff)}
+  .ru-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+  .ru-select{display:flex;align-items:center;gap:10px;margin:10px 0;color:var(--ink-soft);font-size:14px}
+  .ru-select select,#lvl select{min-width:0;font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px;flex:1}
+  #lvl select{background:transparent;border:none;padding:0}
+  .ru-table{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .ru-table>div{display:grid;grid-template-columns:1fr 1.9fr 1.7fr auto;align-items:center;gap:7px;padding:10px;border-bottom:1px solid var(--line-soft);overflow-wrap:anywhere}
+  .ru-table>div:last-child{border:0}
+  .ru-table span{font-size:14px;color:var(--ink-soft)}
+  .ru-focus{background:var(--accent-soft)}
+  .ru-table b{color:var(--accent)}
+  .ru-switch button{font-family:var(--body);font-weight:600;font-size:14px}
+  .q-opt{color:var(--ink)}
+  #numberRange{width:100%;accent-color:var(--accent);margin:18px 0}
+  .goalcard small{font:16px var(--body);color:var(--ink-soft)}
+  @media(max-width:640px){
+    header .sections{display:none}
+    header .tabs{padding:5px 0;gap:3px}
+    header nav{padding:0 8px}
+    main{padding:8px 12px calc(88px + env(safe-area-inset-bottom))}
+    main .head{margin:8px 0}
+    main h1{font-size:24px}
+    .ru-switch{gap:4px}.ru-switch button{font-size:13px;padding:9px 7px}
+    .ru-table>div{padding:9px 6px;font-size:14px}
+    .ru-table span{font-size:13px}
+    .bank button,.slot .chip{padding:9px 11px;font-size:17px}
+    .goalcard .gpol{font-size:21px}
+  }
 </style>
 </head>
 <body>
@@ -413,6 +440,585 @@ let state={lang:"ru",tab:"guide",verbIdx:0,vocabCat:null,fcIdx:0,fcFlip:false,fc
   spellDeck:[],spellIdx:0,spellChecked:false,spellSession:{done:0,ok:0},known:{ru:new Set(),es:new Set()},
   gen:null,genSess:{ok:0,done:0},streak:null};
 
+// Rosyjski • jedna baza form dla lekcji, odmiany i generatora.
+// Bezokoliczniki RU i PL, temat, formy teraźniejsze, przeszłość (on/ona/oni), dopełnienie.
+// Regularne paradygmaty zapisujemy skrótowo. Wyjątki mają jawne formy.
+const ruTopics=['Codziennie','Praca','Podróże','Rozmowa','Dom','Czas wolny'];
+const ruData=`
+хотеть chcieć 0|*|*|хотел chciał chciała chcieli|отдохнуть odpocząć
+мочь móc 3|*|*|мог mógł mogła mogli|помочь pomóc
+говорить mówić 3|*|*|говорил mówił|по-русски po rosyjsku
+знать wiedzieć 3|*|*|знал wiedział wiedziała wiedzieli|об этом o tym
+делать robić 4|*|*|делал robił|завтрак śniadanie
+идти iść 2|*|*|шёл шла шли szedł szła szli|домой do domu
+жить mieszkać 4|*|*|жил mieszkał|в_Польше w Polsce
+есть jeść 0|*|*|ел jadł jadła jedli|суп zupę
+работать pracować 1|работа|pracuj|работал pracował|дома w domu
+читать czytać 5|чита|czyta|читал czytał|книгу książkę
+слушать słuchać 5|слуша|słucha|слушал słuchał|музыку muzyki
+понимать rozumieć 3|понима|rozumie|понимал rozumiał rozumiała rozumieli|вопрос pytanie
+гулять spacerować 5|гуля|spaceruj|гулял spacerował|в_парке w parku
+отдыхать odpoczywać 5|отдыха|odpoczywa|отдыхал odpoczywał|у_моря nad morzem
+завтракать jeść_śniadanie 0|завтрака|jem jesz je jemy jecie jedzą|завтракал jadł jadła jedli|дома śniadanie w domu
+обедать jeść_obiad 0|обеда|jem jesz je jemy jecie jedzą|обедал jadł jadła jedli|в_кафе obiad w kawiarni
+ужинать jeść_kolację 0|ужина|jem jesz je jemy jecie jedzą|ужинал jadł jadła jedli|дома kolację w domu
+покупать kupować 0|покупа|kupuj|покупал kupował|фрукты owoce
+продавать sprzedawać 1|продаю продаёшь продаёт продаём продаёте продают|sprzedaj|продавал sprzedawał|билеты bilety
+спрашивать pytać 3|спрашива|pyta|спрашивал pytał|о_цене o cenę
+отвечать odpowiadać 3|отвеча|odpowiada|отвечал odpowiadał|на_вопрос na pytanie
+объяснять wyjaśniać 3|объясня|wyjaśnia|объяснял wyjaśniał|правило regułę
+повторять powtarzać 3|повторя|powtarza|повторял powtarzał|слова słowa
+изучать poznawać 5|изуча|poznaj|изучал poznawał|историю historię
+играть grać 5|игра|gra|играл grał|в_шахматы w szachy
+плавать pływać 5|плава|pływa|плавал pływał|в_бассейне na basenie
+бегать biegać 5|бега|biegam biegasz biega biegamy biegacie biegają|бегал biegał|по_утрам rano
+летать latać 2|лета|lata|летал latał|в_Берлин do Berlina
+мечтать marzyć 5|мечта|marzę marzysz marzy marzymy marzycie marzą|мечтал marzył|о_море o morzu
+думать myśleć 3|дума|myślę myślisz myśli myślimy myślicie myślą|думал myślał myślała myśleli|о_тебе o tobie
+помогать pomagać 1|помога|pomaga|помогал pomagał|коллеге koledze
+начинать zaczynać 1|начина|zaczyna|начинал zaczynał|работу pracę
+заканчивать kończyć 1|заканчива|kończę kończysz kończy kończymy kończycie kończą|заканчивал kończył|смену zmianę
+проверять sprawdzać 1|проверя|sprawdza|проверял sprawdzał|кабель kabel
+ремонтировать naprawiać 1|ремонтиру|naprawia|ремонтировал naprawiał|двигатель silnik
+планировать planować 1|планиру|planuj|планировал planował|встречу spotkanie
+открывать otwierać 4|открыва|otwiera|открывал otwierał|окно okno
+закрывать zamykać 4|закрыва|zamyka|закрывал zamykał|дверь drzwi
+убирать sprzątać 4|убира|sprząta|убирал sprzątał|комнату pokój
+менять wymieniać 1|меня|wymienia|менял wymieniał|фильтр filtr
+подключать podłączać 1|подключа|podłącza|подключал podłączał|прибор urządzenie
+выключать wyłączać 4|выключа|wyłącza|выключал wyłączał|свет światło
+включать włączać 4|включа|włącza|включал włączał|компьютер komputer
+встречать witać 2|встреча|wita|встречал witał|гостей gości
+заказывать zamawiać 0|заказыва|zamawia|заказывал zamawiał|кофе kawę
+получать otrzymywać 1|получа|otrzymuj|получал otrzymywał|письмо list
+отправлять wysyłać 3|отправля|wysyła|отправлял wysyłał|сообщение wiadomość
+ждать czekać 2|жду ждёшь ждёт ждём ждёте ждут|czeka|ждал czekał|автобус na autobus
+ехать jechać 2|еду едешь едет едем едете едут|jadę jedziesz jedzie jedziemy jedziecie jadą|ехал jechał jechała jechali|на_работу do pracy
+ездить jeździć 2|езжу ездишь ездит ездим ездите ездят|jeżdżę jeździsz jeździ jeździmy jeździcie jeżdżą|ездил jeździł|на_поезде pociągiem
+ходить chodzić 2|хожу ходишь ходит ходим ходите ходят|chodzę chodzisz chodzi chodzimy chodzicie chodzą|ходил chodził|в_школу do szkoły
+видеть widzieć 2|вижу видишь видит видим видите видят|widzę widzisz widzi widzimy widzicie widzą|видел widział widziała widzieli|море morze
+смотреть oglądać 5|смотрю смотришь смотрит смотрим смотрите смотрят|ogląda|смотрел oglądał|фильм film
+слышать słyszeć 3|слышу слышишь слышит слышим слышите слышат|słyszę słyszysz słyszy słyszymy słyszycie słyszą|слышал słyszał słyszała słyszeli|шум hałas
+звонить dzwonić 3|звоню звонишь звонит звоним звоните звонят|dzwonię dzwonisz dzwoni dzwonimy dzwonicie dzwonią|звонил dzwonił|маме do mamy
+любить lubić 5|люблю любишь любит любим любите любят|lubię lubisz lubi lubimy lubicie lubią|любил lubił|читать czytać
+учить uczyć_się 3|учу учишь учит учим учите учат|uczę_się uczysz_się uczy_się uczymy_się uczycie_się uczą_się|учил uczył|русский rosyjskiego
+писать pisać 3|пишу пишешь пишет пишем пишете пишут|piszę piszesz pisze piszemy piszecie piszą|писал pisał|письмо list
+искать szukać 2|ищу ищешь ищет ищем ищете ищут|szuka|искал szukał|вокзал dworca
+пить pić 0|пью пьёшь пьёт пьём пьёте пьют|piję pijesz pije pijemy pijecie piją|пил pił|чай herbatę
+спать spać 4|сплю спишь спит спим спите спят|śpię śpisz śpi śpimy śpicie śpią|спал spał|восемь_часов osiem godzin
+готовить przygotowywać 4|готовлю готовишь готовит готовим готовите готовят|przygotowuj|готовил przygotowywał|ужин kolację
+платить płacić 0|плачу платишь платит платим платите платят|płacę płacisz płaci płacimy płacicie płacą|платил płacił|картой kartą
+носить nosić 1|ношу носишь носит носим носите носят|noszę nosisz nosi nosimy nosicie noszą|носил nosił|каску kask
+брать brać 2|беру берёшь берёт берём берёте берут|biorę bierzesz bierze bierzemy bierzecie biorą|брал brał|такси taksówkę
+давать dawać 3|даю даёшь даёт даём даёте дают|daję dajesz daje dajemy dajecie dają|давал dawał|совет radę
+ставить stawiać 4|ставлю ставишь ставит ставим ставите ставят|stawia|ставил stawiał|чашку_на_стол filiżankę na stole
+мыть myć 4|мою моешь моет моем моете моют|myję myjesz myje myjemy myjecie myją|мыл mył|руки ręce
+сидеть siedzieć 4|сижу сидишь сидит сидим сидите сидят|siedzę siedzisz siedzi siedzimy siedzicie siedzą|сидел siedział siedziała siedzieli|у_окна przy oknie
+стоять stać 2|стою стоишь стоит стоим стоите стоят|stoję stoisz stoi stoimy stoicie stoją|стоял stał|в_очереди w kolejce
+лежать leżeć 4|лежу лежишь лежит лежим лежите лежат|leżę leżysz leży leżymy leżycie leżą|лежал leżał leżała leżeli|на_диване na kanapie
+помнить pamiętać 3|помню помнишь помнит помним помните помнят|pamięta|помнил pamiętał|адрес adres
+решать rozwiązywać 1|реша|rozwiązuj|решал rozwiązywał|задачу zadanie
+считать liczyć 1|счита|liczę liczysz liczy liczymy liczycie liczą|считал liczył|деньги pieniądze
+выбирать wybierać 0|выбира|wybiera|выбирал wybierał|подарок prezent
+забывать zapominać 4|забыва|zapomina|забывал zapominał|об_этом o tym
+приглашать zapraszać 3|приглаша|zaprasza|приглашал zapraszał|друзей przyjaciół
+рассказывать opowiadać 3|рассказыва|opowiada|рассказывал opowiadał|историю historię
+показывать pokazywać 3|показыва|pokazuj|показывал pokazywał|фотографии zdjęcia
+рисовать rysować 5|рису|rysuj|рисовал rysował|цветы kwiaty
+танцевать tańczyć 5|танцу|tańczę tańczysz tańczy tańczymy tańczycie tańczą|танцевал tańczył|танго tango
+петь śpiewać 5|пою поёшь поёт поём поёте поют|śpiewa|пел śpiewał|песню piosenkę
+лететь lecieć 2|лечу летишь летит летим летите летят|lecę lecisz leci lecimy lecicie lecą|летел leciał leciała lecieli|в_Москву do Moskwy
+бежать biec 5|бегу бежишь бежит бежим бежите бегут|biegnę biegniesz biegnie biegniemy biegniecie biegną|бежал biegł|к_реке w stronę rzeki
+путешествовать podróżować 2|путешеству|podróżuj|путешествовал podróżował|по_Европе po Europie
+переходить przechodzić 2|перехожу переходишь переходит переходим переходите переходят|przechodzę przechodzisz przechodzi przechodzimy przechodzicie przechodzą|переходил przechodził|улицу przez ulicę
+приходить przychodzić 2|прихожу приходишь приходит приходим приходите приходят|przychodzę przychodzisz przychodzi przychodzimy przychodzicie przychodzą|приходил przychodził|рано wcześnie
+уходить wychodzić 2|ухожу уходишь уходит уходим уходите уходят|wychodzę wychodzisz wychodzi wychodzimy wychodzicie wychodzą|уходил wychodził|поздно późno
+выходить wysiadać 2|выхожу выходишь выходит выходим выходите выходят|wysiada|выходил wysiadał|на_остановке na przystanku
+переводить tłumaczyć 3|перевожу переводишь переводит переводим переводите переводят|tłumaczę tłumaczysz tłumaczy tłumaczymy tłumaczycie tłumaczą|переводил tłumaczył|текст tekst
+учиться uczyć_się 5|учусь учишься учится учимся учитесь учатся|uczę_się uczysz_się uczy_się uczymy_się uczycie_się uczą_się|учился училась учились uczył|дома w domu
+заниматься ćwiczyć 5|занимаюсь занимаешься занимается занимаемся занимаетесь занимаются|ćwiczę ćwiczysz ćwiczy ćwiczymy ćwiczycie ćwiczą|занимался занималась занимались ćwiczył|в_зале na siłowni
+возвращаться wracać 2|возвращаюсь возвращаешься возвращается возвращаемся возвращаетесь возвращаются|wraca|возвращался возвращалась возвращались wracał|домой do domu
+встречаться spotykać_się 3|встречаюсь встречаешься встречается встречаемся встречаетесь встречаются|spotykam_się spotykasz_się spotyka_się spotykamy_się spotykacie_się spotykają_się|встречался встречалась встречались spotykał|с_друзьями z przyjaciółmi
+улыбаться uśmiechać_się 3|улыбаюсь улыбаешься улыбается улыбаемся улыбаетесь улыбаются|uśmiecham_się uśmiechasz_się uśmiecha_się uśmiechamy_się uśmiechacie_się uśmiechają_się|улыбался улыбалась улыбались uśmiechał|детям do dzieci
+просить prosić 3|прошу просишь просит просим просите просят|proszę prosisz prosi prosimy prosicie proszą|просил prosił|о_помощи o pomoc
+хранить przechowywać 1|храню хранишь хранит храним храните хранят|przechowuj|хранил przechowywał|инструменты narzędzia
+строить budować 1|строю строишь строит строим строите строят|buduję budujesz buduje budujemy budujecie budują|строил budował|дом dom
+измерять mierzyć 1|измеря|mierzę mierzysz mierzy mierzymy mierzycie mierzą|измерял mierzył|напряжение napięcie
+обсуждать omawiać 1|обсужда|omawia|обсуждал omawiał|план plan
+`;
+const ruPeople=['я','ты','он','мы','вы','они','она','я','ты'], plPeople=['ja','ty','on','my','wy','oni','ona','ja','ty'];
+const peopleFor=t=>t===1?[0,7,1,8,2,6,3,4,5]:[0,1,2,6,3,4,5];
+const ruWill='буду будешь будет будем будете будут'.split(' '), plWill='będę będziesz będzie będziemy będziecie będą'.split(' ');
+const spaces=s=>s.replaceAll('_',' ');
+function expandForms(s,endings){
+  return s.includes(' ')?s.split(' ').map(spaces):endings.map(e=>s+e);
+}
+const ruVerbs=ruData.trim().split('\n').map(line=>{
+  const [head,r,p,past,tail]=line.split('|'),[inf,gloss,topic]=head.split(' ');
+  const base=DATA.ru.verbs.find(v=>v.inf===inf);
+  const now=base?base.rows.map(x=>x[1]):expandForms(r,['ю','ешь','ет','ем','ете','ют']);
+  const polish=base?base.rows.map(x=>x[3]):expandForms(p,p.endsWith('j')?['ę','esz','e','emy','ecie','ą']:['m','sz','','my','cie','ją']);
+  const ruPast=past.split(' ').filter(x=>/^[а-яё]/.test(x)),plPast=past.split(' ').slice(ruPast.length);
+  if(ruPast.length===1)ruPast.push(ruPast[0]+'а',ruPast[0]+'и');
+  if(plPast.length===1)plPast.push(plPast[0]+'a',plPast[0].slice(0,-1)+'li');
+  const rest=tail.split(' '),ruTail=spaces(rest.shift()),plTail=rest.join(' ');
+  const plInf=spaces(gloss).split(' ')[0]+(gloss.endsWith('_się')?' się':'');
+  return {inf,gloss:spaces(gloss),topic,now,polish,ruPast,plPast,ruTail,plTail,plInf};
+});
+const ruByInf=new Map(ruVerbs.map(v=>[v.inf,v]));
+const ruTenses=['Teraźniejszy','Przeszły','Przyszły'];
+const ruRules=[
+  'Teraz lub zwykle. Dobierz formę do osoby. Porównaj я иду, ты идёшь i они идут. Czasem zmienia się także temat czasownika.',
+  'W liczbie pojedynczej wybierz rodzaj, w mnogiej jedną wspólną formę. Он работал, она работала, оно работало, они работали. Porównaj też я работал i я работала.',
+  'Przy czynności niedokonanej odmieniaj быть i dodaj bezokolicznik. Я буду читать, ты будешь читать. Przy wyniku użyj formy dokonanej bez буду, np. я прочитаю.'
+];
+function verbExample(v,tense,person){
+  const i=person===6?2:person>=7?person-7:person;
+  const j=person>=6?1:person>=3?2:0;
+  const ending=['em','eś','','śmy','ście','','','m','ś'][person];
+  const pastPL=(v.plPast[j]+ending).replace(/^mógłe/,'mogłe');
+  const ru=[v.now[i],v.ruPast[j],ruWill[i]+' '+v.inf][tense];
+  const pl=[v.polish[i],pastPL+(v.plInf.endsWith(' się')?' się':''),plWill[i]+' '+v.plInf][tense];
+  return {ru,pl,s:ruPeople[person]+' '+ru+' '+v.ruTail,p:plPeople[person]+' '+pl+' '+v.plTail};
+}
+const ruStages=[
+ ['Podstawy','Przedstaw się i nazwij to, co widzisz. W czasie teraźniejszym zwykle pomijasz „jest”.','Меня зовут Анна|Mam na imię Anna','Я из Польши|Jestem z Polski','Это мой друг|To mój przyjaciel','Она дома|Ona jest w domu','Мы здесь|Jesteśmy tutaj','Это моя книга|To moja książka'],
+ ['Pytania','Что pyta o rzecz, кто o osobę. W pytaniu bez słowa pytającego podnieś głos na najważniejszym słowie.','Что это?|Co to jest?','Кто это?|Kto to jest?','Где ты работаешь?|Gdzie pracujesz?','Когда ты вернёшься?|Kiedy wrócisz?','Почему ты здесь?|Dlaczego tu jesteś?','Сколько это стоит?|Ile to kosztuje?','Как тебя зовут?|Jak masz na imię?','Какой это автобус?|Który to autobus?'],
+ ['Teraźniejszość','Połącz osobę z formą czasownika. W pytaniu możesz zachować szyk zdania oznajmującego.','Я читаю книгу|Czytam książkę','Ты читаешь книгу?|Czytasz książkę?','Мы говорим по-русски|Mówimy po rosyjsku','Они работают дома|Oni pracują w domu'],
+ ['Wskazywanie i przeczenia','W zdaniu „Это книга” przedstawiasz rzecz. Przed nazwą rzeczy w mianowniku dopasuj этот, эта, это, эти do rodzaju i liczby. Тот, та, то, те wskazują dalej. Nie zmieniaj это w pytaniu „Что это?”.','Это книга|To jest książka','Эта книга новая|Ta książka jest nowa','Этот дом большой|Ten dom jest duży','Это окно открыто|To okno jest otwarte','Эти люди здесь|Ci ludzie są tutaj','Тот дом далеко|Tamten dom jest daleko','У меня есть билет|Mam bilet','У меня нет билета|Nie mam biletu','Я не понимаю|Nie rozumiem','Это не мой телефон|To nie jest mój telefon'],
+ ['Ruch i miejsce','Где pyta o miejsce, куда o cel, откуда o pochodzenie. Идти i ехать opisują ruch w jednym kierunku. Ходить i ездить pasują do powtarzających się tras.','Где ты живёшь?|Gdzie mieszkasz?','Куда ты идёшь?|Dokąd idziesz?','Откуда ты едешь?|Skąd jedziesz?','Я иду в школу|Idę do szkoły','Я хожу в школу|Chodzę do szkoły','Я еду на работу|Jadę do pracy','Я езжу на работу|Jeżdżę do pracy','Я в школе|Jestem w szkole','Я иду из школы|Idę ze szkoły'],
+ ['Przeszłość',ruRules[1],'Вчера я работал|Wczoraj pracowałem','Она читала дома|Ona czytała w domu','Мы шли в магазин|Szliśmy do sklepu','Он ехал на вокзал|On jechał na dworzec','Они были в городе|Oni byli w mieście'],
+ ['Przyszłość',ruRules[2],'Завтра я буду работать|Jutro będę pracować','Мы будем дома|Będziemy w domu','Ты будешь читать?|Będziesz czytać?','Они будут ждать|Oni będą czekać','Она будет говорить|Ona będzie mówić'],
+ ['Aspekt i przypadki','Proces lub zwyczaj wyrażasz czasownikiem niedokonanym. Osiągnięty wynik wyrażasz dokonanym. Zwróć też uwagę na formy книга, книгу, книги, о книге.','Я читал книгу|Czytałem książkę','Я прочитал книгу|Przeczytałem książkę','Я буду читать книгу|Będę czytać książkę','Я прочитаю книгу|Przeczytam książkę','У меня нет книги|Nie mam książki','Я думаю о книге|Myślę o książce','Она писала письмо|Ona pisała list','Она написала письмо|Ona napisała list','Я куплю билет|Kupię bilet','Я покупаю билет|Kupuję bilet'],
+ ['Łączenie zdań','Потому что podaje przyczynę, поэтому wprowadza skutek. Хотя oznacza „chociaż”.','Я дома, потому что я устал|Jestem w domu, bo się zmęczyłem','Я устал, поэтому я отдыхаю|Jestem zmęczony, dlatego odpoczywam','Я знаю, где он живёт|Wiem, gdzie on mieszka','Хотя уже поздно, мы работаем|Chociaż jest już późno, pracujemy','Я думаю, что он дома|Myślę, że on jest w domu','Когда я приеду, я позвоню|Kiedy przyjadę, zadzwonię','Я хочу, чтобы ты остался|Chcę, żebyś został','Я иду пешком, потому что автобус ушёл|Idę pieszo, bo autobus odjechał'],
+ ['Warunki i uprzejme prośby','Если oznacza „jeśli”. Przy hipotetycznym warunku połącz если бы z czasem przeszłym i dodaj бы w drugiej części. W prośbie бы łagodzi ton.','Если будет время, я позвоню|Jeśli będzie czas, zadzwonię','Если бы я знал, я бы сказал|Gdybym wiedział, powiedziałbym','Я бы хотел заказать кофе|Chciałbym zamówić kawę','Не могли бы вы помочь?|Czy mogliby Państwo pomóc?','Если пойдёт дождь, мы останемся дома|Jeśli zacznie padać, zostaniemy w domu','Я бы поехал с тобой|Pojechałbym z tobą','Я хотела бы узнать цену|Chciałabym poznać cenę','Если бы я мог, я бы остался|Gdybym mógł, zostałbym']
+];
+const ruPatterns=[
+ ['Potrzeby i upodobania','Мне wskazuje osobę, która czegoś potrzebuje lub coś lubi. Нравится łączy się z jedną rzeczą, нравятся z wieloma.','Мне нужно идти|Muszę iść','Мне нужна помощь|Potrzebuję pomocy','Мне нравится эта книга|Podoba mi się ta książka','Мне нравятся эти книги|Podobają mi się te książki','Можно войти?|Czy można wejść?','Здесь нельзя курить|Tutaj nie wolno palić'],
+ ['Czyj? Który?','Dobierz zaimek do rosyjskiego rzeczownika. Машина jest rodzaju żeńskiego, окно nijakiego.','Чья это машина?|Czyj to samochód?','Это моя машина|To mój samochód','Где этот поезд?|Gdzie jest ten pociąg?','Эта машина твоя?|Czy ten samochód jest twój?','Это твоё окно?|Czy to twoje okno?','Чьи это ключи?|Czyje to klucze?','Эти ключи мои|Te klucze są moje']
+];
+const ruLessons=ruStages.concat(ruPatterns);
+const ruExamples=ruLessons.map((lesson,k)=>lesson.slice(2).map((pair,i)=>{
+  const [s,p]=pair.split('|');return {s,p,key:'lesson.'+k+'.'+i,lesson:k};
+}));
+// Zmienne podmioty i kontekst w kolejnych etapach. Stabilne klucze służą do powtórek.
+const ruFrames=[
+  [1,'почему','dlaczego',0,'работать читать гулять ждать идти слушать покупать искать говорить ехать'],
+  [3,'я не знаю, почему','nie wiem, dlaczego',0,'гулять работать слушать читать ждать идти'],
+  [4,'куда','dokąd',0,'идти ехать лететь бежать'],
+  [7,'вчера','wczoraj',1,'читать писать готовить смотреть делать строить'],
+  [8,'я знаю, что','wiem, że',0,'жить работать читать гулять учиться играть'],
+  [9,'если будет время,','jeśli będzie czas,',2,'читать слушать гулять играть отдыхать плавать']
+];
+for(const [k,r,p,t,list] of ruFrames){
+  for(const inf of list.split(' '))for(const i of (k===9?[0,3]:[1,2,6,5])){
+    const x=verbExample(ruByInf.get(inf),t,i),question=k===1||k===4?'?':'';
+    const s=k===4?ruPeople[i]+' '+x.ru:x.s,pl=k===4?plPeople[i]+' '+x.pl:x.p;
+    ruExamples[k].push({s:cap(r+' '+s)+question,p:cap(p+' '+pl)+question,key:'frame.'+k+'.'+inf+'.'+i,lesson:k});
+  }
+}
+const ruSkipped=new Set('мама брат сын телефон документ офис касса карта минута цена улица кофе'.split(' '));
+const ruWords=[
+ [1,'Zaimki','я ja|ты ty|он on|она ona|оно ono|мы my|вы wy / Pan / Pani|они oni / one|мой mój|моя moja|моё moje|мои moi / moje|твой twój|наш nasz|ваш wasz'],
+ [2,'Pytania','куда dokąd|откуда skąd|зачем po co|чей czyj|который który'],
+ [3,'Przysłówki','уже już|ещё jeszcze|всегда zawsze|иногда czasami|часто często|редко rzadko|никогда nigdy|вместе razem|сейчас teraz|снова znowu'],
+ [4,'Wskazywanie','этот ten|эта ta|это to|эти ci / te|тот tamten|та tamta|то tamto|те tamci / tamte|здесь tu|там tam'],
+ [4,'Relacje i emocje','друг przyjaciel|подруга przyjaciółka|сосед sąsiad|радость radość|грусть smutek|страх strach|надежда nadzieja|усталость zmęczenie'],
+ [5,'Przyimki','в w / do|на na|из z wnętrza|от od|к ku / do|у u / przy|рядом с obok|через przez / za|перед przed|после po|без bez|для dla'],
+ [5,'W podróży','самолёт samolot|поезд pociąg|остановка przystanek|выход wyjście|багаж bagaż podróżny|расписание rozkład jazdy|счёт rachunek|место miejsce|путь droga'],
+ [3,'Praca','смена zmiana|двигатель silnik|напряжение napięcie|провод przewód|каска kask|лестница drabina|перчатки rękawice|выключатель wyłącznik|ветряная_турбина turbina wiatrowa'],
+ [1,'Dom','комната pokój|квартира mieszkanie|дверь drzwi|окно okno|кровать łóżko|стул krzesło|пол podłoga|потолок sufit|кухня kuchnia'],
+ [6,'Czas','позавчера przedwczoraj|послезавтра pojutrze|месяц miesiąc|год rok|назад temu|прошлый poprzedni|следующий następny'],
+ [8,'Fałszywi przyjaciele','магазин sklep|неделя tydzień|час godzina|диван kanapa|запомнить zapamiętać|ковёр dywan|кресло fotel|город miasto|овощи warzywa|запад zachód|склеп grobowiec'],
+ [9,'Spójniki','и i|а a|или albo|но ale|потому_что ponieważ|поэтому dlatego|хотя chociaż|если jeśli|чтобы żeby|пока dopóki'],
+ [7,'Miesiące','январь styczeń|февраль luty|март marzec|апрель kwiecień|май maj|июнь czerwiec|июль lipiec|август sierpień|сентябрь wrzesień|октябрь październik|ноябрь listopad|декабрь grudzień']
+];
+const ruTens=L3.ru.vocab['Liczby 30–100'];
+delete L3.ru.vocab['Liczby 30–100'];
+const ruLibrary=new Map();
+for(const [i,d] of [DATA.ru,L2.ru,L3.ru].entries()){
+  for(const [name,items] of Object.entries(d.vocab)){
+    const group=name==='Czas i godziny'||name==='Dni tygodnia'?'Czas':name;
+    ruLibrary.set(group,[...(ruLibrary.get(group)||[]),...items.map(row=>({row,level:i+1}))]);
+  }
+}
+for(const [level,group,words] of ruWords){
+  const entries=words.split('|').map(item=>{
+    const [term,...gloss]=item.split(' ');
+    return {level,row:[spaces(term),'',gloss.join(' ')]};
+  });
+  ruLibrary.set(group,[...(ruLibrary.get(group)||[]),...entries]);
+}
+function ruNumber(n){
+  if(n<=20)return DATA.ru.numbers[n][0];
+  if(n===1000)return 'тысяча';
+  const h=Math.floor(n/100),t=Math.floor(n%100/10),u=n%10;
+  const hundreds=['','сто','двести','триста','четыреста','пятьсот','шестьсот','семьсот','восемьсот','девятьсот'];
+  const tail=n%100<=20?(n%100?ruNumber(n%100):''):[t===2?ruNumber(20):ruTens[t-3][0],u?ruNumber(u):''].join(' ');
+  return (hundreds[h]+' '+tail).trim();
+}
+const ruRanges=[['0–20',...Array.from({length:21},(_,i)=>i)],['21–100',21,22,25,29,30,34,40,47,50,53,60,68,70,75,80,82,90,99,100],['101–1000',101,115,123,200,300,400,500,600,700,800,900,999,1000]];
+function ruNumberRows(){return ruRanges[ruUI.range].slice(1).map(n=>[ruNumber(n),'',String(n)]);}
+function ruDeck(level){
+  const d=[DATA.ru,L2.ru,L3.ru][level-1];
+  const words=[...(d?.phrases||[])];
+  for(const entries of ruLibrary.values())for(const {row,level:l} of entries)if(l===level&&!ruSkipped.has(row[0]))words.push(row);
+  if(level===1)words.push(...DATA.ru.numbers);
+  if(level===3)words.push(...ruTens);
+  if(level===5)words.push(...ruRanges[2].slice(1).map(n=>[ruNumber(n),'',String(n)]));
+  return words.map(([t,f,p])=>({t,f,p}));
+}
+// Kurs i sesja. Wyniki mieszczą się w istniejącym formacie stats.ru synchronizowanym przez HUB.
+const ruTasks=[
+  {tab:'gen',label:'8 min · Ułóż zdania i powiedz je na głos'},
+  {tab:'drill',label:'4 min · Dopasuj formy do osób'},
+  {tab:'patterns',label:'3 min · Zrozum konstrukcje ze słuchu'},
+  {tab:'errors',label:'3 min · Popraw błędy'},
+  {tab:'vocab',label:'2 min · Przeczytaj i powtórz nowe słowa'}
+];
+const ruModes={tiles:'Ułóż',listen:'Słuchaj',read:'Czytaj',say:'Powiedz',change:'Przekształć'};
+const ruModesStats=[...Object.entries(ruModes),['end','Końcówki'],['form','Całe formy'],['patterns','Konstrukcje']];
+const ruExtraTabs={course:'Konstrukcje',drill:'Odmiana',patterns:'Konstrukcje',errors:'Moje błędy'};
+function sections(){
+  if(state.lang!=='ru')return SECTIONS;
+  return SECTIONS.map(sec=>({...sec,tabs:({
+    learn:['guide','verbs','course','vocab','numbers','alpha','phrases','sentences'],
+    practice:['gen','drill','patterns','errors','dialogs','missing','cards']
+  })[sec.id]||sec.tabs}));
+}
+const ruDefault=()=>({range:0,number:12,lesson:0,verb:'идти',tense:0,topic:'',mode:'tiles',kind:'end',focus:null,
+  q:null,back:null,test:null,notice:'',last:'',session:{n:0,ok:0}});
+let ruUI=ruDefault();
+const ruSession=new Set();
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function cap(s){return s[0].toUpperCase()+s.slice(1);}
+const sentence=s=>cap(s)+(/[.?!]$/.test(s)?'':'.');
+const ruHint=(msg)=>'<div class="note">'+msg+'</div>';
+const ruButton=(id,label,primary=false)=>'<button type="button" data-ru="'+id+'" class="btn '+(primary?'primary':'')+'">'+label+'</button>';
+const ruHead=(label,title)=>'<div class="head"><div class="eyebrow">'+label+'</div><h1>'+title+'</h1></div>';
+function ruSelect(id,label,items,current){
+  return '<label class="ru-select">'+label+'<select data-ru-select="'+id+'">'+items.map(([key,name])=>'<option value="'+esc(key)+'" '+(String(key)===String(current)?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>';
+}
+function ruSwitch(id,items,current){
+  return '<div class="verbpick ru-switch">'+items.map(([k,name])=>'<button data-ru="'+id+':'+k+'" class="'+(k===current?'active':'')+'">'+name+'</button>').join('')+'</div>';
+}
+const ruLessonSelect=()=>ruSelect('lesson','Temat',ruLessons.map((l,i)=>[i,(i<10?(i+1)+' · ':'')+l[0]]),ruUI.lesson);
+const ruVerbSelect=(id,inf,any=false)=>ruSelect(id,'Czasownik',[...(any?[['','Wszystkie']]:[]),...ruVerbs.map(v=>[v.inf,v.inf+' — '+v.gloss])],inf);
+const ruTenseSwitch=()=>ruSwitch('tense',ruTenses.map((s,i)=>[i,s]),ruUI.tense);
+const ruBack=()=>ruUI.back?ruButton('back','‹ Wróć do zadania',true):'';
+const ruAudioRow=(s,p)=>'<div class="sent">'+sayBtn(sentence(s))+'<div class="body"><div class="t" lang="ru">'+esc(sentence(s))+'</div><div class="p">'+esc(sentence(p))+'</div></div></div>';
+const ruStageStats=(n=lvlOf())=>state.stats.ru['stage.'+n]||{n:0,ok:0,recent:[]};
+const ruReady=e=>e.recent?.length===40&&e.recent.filter(Boolean).length>=34;
+function ruStageLine(){
+  const a=ruStageStats(),n=a.recent?.length||0;
+  return 'Etap '+lvlOf()+' · '+ruStages[lvlOf()-1][0]+' · '+n+'/40'+(n?' · '+Math.round(a.recent.filter(Boolean).length/n*100)+'%':'')+(a.passed?' · ukończony':ruReady(a)?' · potwierdź w kolejnej sesji':'');
+}
+function ruGuide(){
+  const level=lvlOf(),t=ruUI.test;
+  if(t)return ruPlacement();
+  return '<div class="view">'+ruHead('Rosyjski · '+ruStageLine(),'Twój plan nauki')+
+    '<div class="ru-actions">'+ruButton('start','Generator zdań',true)+ruButton('test','Sprawdź poziom')+'</div>'+
+    ruHint('Najpierw powiedz odpowiedź na głos. Potem ułóż ją z kafelków lub porównaj z nagraniem. W trybie „Powiedz” sam oceniasz odpowiedź. Lango nie nagrywa głosu.')+
+    '<h3>10 etapów</h3>'+ruHint('Awans wymaga 34 poprawnych odpowiedzi w ostatnich 40 zadaniach z etapu i poprawnej odpowiedzi po ponownym otwarciu Lango. Samoocena, podpowiedzi i ćwiczenia spoza etapu nie dają awansu. Etap możesz też zmienić u góry.')+
+    ruStages.map(([name],i)=>'<div class="sent"><div class="body"><div class="t">'+(i+1)+'. '+name+'</div><div class="p">'+(ruStageStats(i+1).passed?'Ukończono':i+1===level?'Twój etap':'')+'</div></div>'+ruButton('study:'+i,'Lekcja')+ruButton('stage:'+(i+1),'Ćwicz',level===i+1)+'</div>').join('')+'</div>';
+}
+function ruCourse(){
+  const k=ruUI.lesson,l=ruLessons[k],tense=[2,5,6].indexOf(k);
+  return '<div class="view">'+ruHead('Nauka · rosyjski','Konstrukcje')+ruBack()+ruLessonSelect()+
+    ruHint(l[1])+'<div class="ru-actions">'+ruButton('practice','Ćwicz ten temat',true)+(tense>=0?ruButton('table:'+tense,'Tabela odmiany'):'')+'</div>'+
+    ruExamples[k].slice(0,12).map(e=>ruAudioRow(e.s,e.p)).join('')+'</div>';
+}
+function ruTable(v,t,highlight){
+  return '<div class="ru-table">'+(peopleFor(t)).map(i=>{
+    const x=verbExample(v,t,i),stem=t===0&&ruEnding(x.ru)?x.ru.slice(0,-ruEnding(x.ru).length):'';
+    return '<div class="'+(highlight===i?'ru-focus':'')+'"><span>'+(ruPeople[i])+'</span><strong lang="ru">'+x.ru.slice(0,stem.length)+'<b class="end">'+x.ru.slice(stem.length)+'</b></strong><span>'+x.pl+'</span>'+sayBtn(ruPeople[i]+' '+x.ru)+'</div>';
+  }).join('')+'</div>';
+}
+function ruVerbView(){
+  const {verb,tense}=ruUI,v=ruByInf.get(verb);
+  return '<div class="view">'+ruHead('Nauka · odmiana','Czasowniki i czasy')+ruBack()+ruVerbSelect('verb',verb)+ruTenseSwitch()+
+    ruHint(ruRules[tense])+'<div class="ru-actions">'+ruButton('train','Ćwicz tę odmianę',true)+ruButton('hear','🔊 Posłuchaj form')+'</div>'+
+    ruTable(v,tense)+'<h3>W zdaniach</h3>'+[2,6,5].map(i=>{const x=verbExample(v,tense,i);return ruAudioRow(x.s,x.p);}).join('')+'</div>';
+}
+function ruNumbers(){
+  return '<div class="view">'+ruHead('Nauka · liczby','Liczby 0–1000')+ruSwitch('range',ruRanges.map((r,i)=>[i,r[0]]),ruUI.range)+
+    '<div class="goalcard"><div class="glab">Powiedz liczbę i sprawdź wymowę</div><div class="gpol" id="numberLabel">'+ruUI.number+' · '+ruNumber(ruUI.number)+'</div><input type="range" min="0" max="1000" value="'+ruUI.number+'" aria-label="Wybierz liczbę" id="numberRange">'+ruButton('number','🔊 Posłuchaj')+'</div>'+
+    readbar('Posłuchaj przykładów')+tileGrid(ruNumberRows())+'<h3>Ceny, godziny i daty</h3>'+
+    ruAudioRow('Билет стоит сорок два рубля','Bilet kosztuje czterdzieści dwa ruble')+ruAudioRow('Сейчас пять часов','Jest piąta')+ruAudioRow('Сегодня первое мая','Dzisiaj jest pierwszy maja')+'</div>';
+}
+function ruVocabulary(){
+  if(!ruLibrary.has(state.vocabCat))state.vocabCat='Pytania';
+  const rows=ruLibrary.get(state.vocabCat).map(x=>x.row).filter(row=>!ruSkipped.has(row[0]));
+  return '<div class="view">'+ruHead('Nauka · wszystkie etapy','Słownictwo')+
+    ruSelect('category','Temat',[...ruLibrary.keys()].map(name=>[name,name]),state.vocabCat)+
+    '<div class="ru-actions">'+ruButton('go:numbers','Liczby 0–1000')+ruButton('go:verbs','Czasowniki')+ruButton('go:course','Konstrukcje')+'</div>'+
+    readbar('Posłuchaj słów i tłumaczeń')+tileGrid(rows)+'</div>';
+}
+function ruEnding(form){
+  // W odmianie z wymianą głosek (хожу / ходишь) pokazujemy temat konkretnej formy.
+  return form.match(/(?:ешь|ёшь|ишь|ете|ёте|ите|ем|ём|им|ет|ёт|ит|ут|ют|ат|ят|у|ю)$/)?.[0];
+}
+function ruEligible(t,kind){
+  return ruVerbs.filter(v=>kind!=='end'||t!==0||v.now.every(f=>ruEnding(f)&&ruEnding(f).length<f.length));
+}
+function ruVerbQuestion(v,t,i,context=-1){
+  const x=verbExample(v,t,i);
+  const key=['verb',v.inf,t,i];
+  if(context>=0){
+    const tail=GENT.ru[DATA.ru.verbs.findIndex(b=>b.inf===v.inf)][context];
+    x.s=ruPeople[i]+' '+x.ru+(tail[3]?', ':' ')+tail[0];
+    x.p=plPeople[i]+' '+x.pl+(tail[3]?', ':' ')+tail[2];
+    key.push(context);
+  }
+  return {...x,key:key.join('.'),verb:v.inf,tense:t,person:i,lesson:[2,5,6][t],context};
+}
+function ruFromKey(key){
+  const [type,id,t,i,context]=key.split('.');
+  if(type==='frame')return ruExamples[id]?.find(q=>q.key===key);
+  if(type==='lesson')return ruExamples[id]?.[t];
+  if(type==='verb'&&ruByInf.has(id))return ruVerbQuestion(ruByInf.get(id),+t,+i,context===undefined?-1:+context);
+}
+function ruErrors(){
+  return Object.entries(state.stats.ru).filter(([k,e])=>k.startsWith('weak.')&&e.left>0&&ruFromKey(k.slice(5))).map(([k])=>k.slice(5));
+}
+function ruPick(pool){
+  const other=pool.filter(q=>q.key!==ruUI.last),a=other.length?other:pool;
+  const weak=a.filter(q=>state.stats.ru['weak.'+q.key]?.left);
+  return pick(weak.length&&Math.random()<.4?weak:a);
+}
+function ruVerbPool(t,verbs,expanded=false){
+  return verbs.flatMap(v=>{
+    const tails=expanded&&t===0?GENT.ru[DATA.ru.verbs.findIndex(b=>b.inf===v.inf)]:null;
+    const contexts=tails?[-1,...tails.map((_,i)=>i)]:[-1];
+    return contexts.flatMap(c=>peopleFor(t).map(i=>ruVerbQuestion(v,t,i,c)));
+  });
+}
+function ruGeneratorPool(){
+  const k=lvlOf()-1,topic=ruUI.topic;
+  if(!topic&&![2,5,6].includes(k)&&ruUI.mode!=='change')return ruExamples[k];
+  let verbs=topic?ruVerbs.filter(v=>v.topic===topic):ruVerbs;
+  return ruVerbPool(k===5?1:k===6?2:0,verbs,true);
+}
+function ruOptions(q,pool){
+  const alternatives=[...new Set(shuffle(pool).filter(x=>x.s!==q.s&&x.p!==q.p).map(x=>x.p))];
+  return shuffle([q.p,...alternatives.slice(0,3)]);
+}
+function ruPlacement(){
+  const t=ruUI.test;
+  if(t.result)return '<div class="view">'+ruHead('Test poziomujący','Proponowany etap '+t.result)+ruHint('Wynik '+t.ok+' / 10. Propozycja opiera się na pierwszym temacie do powtórki. Możesz wybrać dowolny etap.')+ruButton('stage:'+t.result,'Zacznij tutaj',true)+ruButton('cancel','Zostaw obecny etap')+'</div>';
+  if(!t.q){const pool=ruExamples[t.n];t.q=pick(pool);t.opts=ruOptions(t.q,pool);}
+  return '<div class="view">'+ruHead('Test · '+(t.n+1)+' / 10','Co to znaczy?')+ruAudioRow(t.q.s,'Wybierz znaczenie')+
+    '<div class="q-opts">'+t.opts.map((s,i)=>'<button class="q-opt" data-ru="testAnswer:'+i+'">'+sentence(s)+'</button>').join('')+'</div>'+ruButton('cancel','Zakończ test')+'</div>';
+}
+function ruMake(){
+  const u=ruUI,tab=state.tab;
+  let pool,mode=u.mode;
+  if(tab==='errors'){
+    pool=ruErrors().map(ruFromKey);
+    if(!pool.length)return null;
+  }else if(tab==='patterns'){pool=ruExamples[u.lesson];mode=u.patternMode||'listen';}
+  else if(tab==='drill'){
+    const chosen=u.focus&&ruByInf.get(u.focus);
+    mode=u.tense===0?u.kind:'form';
+    const eligible=ruEligible(u.tense,mode);
+    if(chosen&&!eligible.includes(chosen))mode='form';
+    pool=ruVerbPool(u.tense,chosen?[chosen]:eligible);
+  }else pool=ruGeneratorPool();
+  const q={...ruPick(pool),stage:lvlOf(),tab};
+  u.last=q.key;
+  if(tab==='errors')mode=q.verb?'form':'tiles';
+  q.mode=mode;
+  if(mode==='change'){
+    const from=ruVerbQuestion(ruByInf.get(q.verb),0,q.tense===0?(q.person+1)%6:q.person>=7?q.person-7:q.person,q.context);
+    q.from=from.s;
+    q.task=q.tense?'Zmień czas na '+ruTenses[q.tense].toLowerCase():'Zmień osobę na „'+ruPeople[q.person]+'”';
+  }
+  if(mode==='end'||mode==='form'){
+    const v=ruByInf.get(q.verb),stem=mode==='end'?q.ru.slice(0,-ruEnding(q.ru).length):'';
+    const forms=[v.now,v.ruPast,ruWill][q.tense];
+    q.opts=shuffle(forms.map(f=>mode==='end'?ruEnding(f):f));
+    q.answer=q.tense===2?ruWill[q.person===6?2:q.person]:q.ru.slice(stem.length);
+    q.gap=cap(ruPeople[q.person])+' '+stem+'___ '+(q.tense===2?v.inf+' ':'')+v.ruTail+'.';
+  }else if(mode==='listen'||mode==='read'){
+    q.opts=ruOptions(q,q.verb?peopleFor(q.tense).map(i=>ruVerbQuestion(ruByInf.get(q.verb),q.tense,i,q.context)):ruExamples[q.lesson]);q.answer=q.p;
+  }else if(mode!=='say'){
+    q.words=(q.s[0].toLowerCase()+q.s.slice(1)).replace(/[.,?!]/g,'').split(' ');
+    const extras=q.verb?shuffle([ruByInf.get(q.verb).now,ruByInf.get(q.verb).ruPast,ruWill][q.tense]):shuffle(['этот','это','эта','эти','где','куда','кто','что','ты','он','мы','они','бы']);
+    q.bank=shuffle([...q.words,...extras.filter(w=>!q.words.includes(w)).slice(0,2)]);
+    q.chosen=[];
+  }
+  return q;
+}
+function ruValid(q,words){
+  const solutions=[q.words];
+  if(q.verb&&!q.s.includes(',')){
+    const cut=1+q.ru.split(' ').length;
+    solutions.push([...q.words.slice(cut),...q.words.slice(0,cut)]);
+    if(q.tense!==2&&!['хотеть','мочь'].includes(q.verb))solutions.push([q.words[0],...q.words.slice(cut),...q.words.slice(1,cut)]);
+  }else if(q.s.includes(',')&&/^(Если |Если бы |Хотя |Когда )/.test(q.s)){
+    const split=q.s.split(',')[0].split(' ').length;
+    solutions.push([...q.words.slice(split),...q.words.slice(0,split)]);
+  }
+  return solutions.some(seq=>seq.join(' ')===words.join(' '));
+}
+function ruRecord(q,ok){
+  if(q.done)return;
+  q.done=true;q.ok=ok;
+  const u=ruUI,stats=state.stats.ru;
+  u.session.n++;if(ok)u.session.ok++;
+  function hit(key){
+    const e=stats[key]||(stats[key]={n:0,ok:0});
+    e.n++;if(ok)e.ok++;return e;
+  }
+  hit(q.tab==='patterns'?'patterns':q.mode);
+  if(!ok||stats['weak.'+q.key]){
+    const weak=hit('weak.'+q.key);
+    weak.left=ok?(q.help?weak.left:Math.max(0,(weak.left||0)-1)):2;
+  }
+  if(q.tab!=='errors'&&q.mode!=='say'&&!q.help&&q.stage===q.lesson+1&&q.stage===lvlOf()){
+    const a=hit('stage.'+q.stage),confirmed=ruReady(a)&&!ruSession.has(q.stage);
+    a.recent=[...(a.recent||[]),ok].slice(-40);
+    if(!ruReady(a))ruSession.delete(q.stage);
+    else if(confirmed&&ok&&!a.passed){
+      a.passed=true;
+      if(q.stage<10){
+        state.level.ru++;saveLevel();ruClearDecks();
+        u.notice='Awans na etap '+lvlOf()+' · '+ruStages[lvlOf()-1][0]+'.';
+        u.topic='';u.mode='tiles';u.advance=true;
+      }else u.notice='Ukończyłeś etap 10. Wróć do błędów lub wybierz temat do utrwalenia.';
+    }else ruSession.add(q.stage);
+  }
+  saveStats();speak(sentence(q.s));
+}
+function ruResult(q){
+  const u=ruUI;
+  return '<div class="result '+(q.ok?'good':'bad')+'" role="status"><div class="status">'+(q.ok?'✓ Dobrze!':'Wróć do tej formy')+'</div>'+
+    '<div class="correct" lang="ru">'+sentence(q.s)+' '+sayBtn(sentence(q.s))+'</div><div>'+sentence(q.p)+'</div></div>'+
+    (u.notice?ruHint(u.notice):'')+'<div class="ru-actions">'+ruButton('next',u.advance?'Zacznij kolejny etap':'Dalej ›',true)+ruButton('help','Zobacz lekcję')+'</div>'+
+    (q.verb&&!q.ok?ruTable(ruByInf.get(q.verb),q.tense,q.person):'');
+}
+function ruExercise(){
+  const u=ruUI,tab=state.tab,k=lvlOf()-1;
+  const title=ruExtraTabs[tab]||'Generator zdań';
+  let top=ruHead(ruStageLine(),title);
+  if(tab==='drill')top+=ruTenseSwitch()+ruVerbSelect('focus',u.focus||'',true)+(u.tense===0?ruSwitch('kind',[['end','Końcówki'],['form','Całe formy']],u.kind):'');
+  if(tab==='patterns')top+=ruLessonSelect()+ruSwitch('patternMode',[['listen','Słuchaj'],['read','Czytaj'],['tiles','Ułóż']],u.patternMode||'listen');
+  if(tab==='gen'){
+    top+=ruSwitch('mode',Object.entries(ruModes),u.mode)+ruSelect('topic','Materiał',[['','Etap '+(k+1)+' · '+ruStages[k][0]],...ruTopics.map((t,i)=>[String(i),t+' · czasowniki'])],u.topic);
+    if((u.topic||u.mode==='change')&&![2,5,6].includes(k))top+=ruHint('Dodatkowa praktyka czasu teraźniejszego. '+ruButton('resume','Wróć do etapu'));
+  }
+  if(tab==='errors')top+=ruHint('Do poprawy · '+ruErrors().length+'. Odpowiedz poprawnie dwa razy bez podpowiedzi, żeby usunąć błąd z listy.');
+  const q=u.q||(u.q=ruMake());
+  if(q&&['drill','patterns'].includes(tab)&&q.lesson+1!==lvlOf())
+    top+='<div class="sessline">Ćwiczenie dodatkowe · poza bieżącym etapem</div>';
+  if(!q)return '<div class="view">'+top+ruHint('Brak błędów z nowych ćwiczeń. Możesz wrócić do generatora lub powtórzyć słowa.')+ruButton('start','Generator zdań',true)+ruButton('go:review','Powtórki')+'</div>';
+  if(tab==='drill'&&u.kind==='end'&&q.mode==='form'&&!u.tense)top+=ruHint('Ten czasownik ćwiczysz w pełnych formach.');
+  let body='';
+  if(q.done)body=ruResult(q);
+  else{
+    let label='Powiedz po rosyjsku i ułóż z kafelków',prompt=sentence(q.p);
+    if(q.mode==='listen'){label='Posłuchaj i wybierz znaczenie';prompt=ruButton('play','🔊 Odtwórz',true)+' '+ruButton('show','Pokaż tekst')+(q.show?'<br>'+sentence(q.s):'');}
+    if(q.mode==='read'){label='Przeczytaj i wybierz znaczenie';prompt=sentence(q.s)+' '+sayBtn(sentence(q.s));}
+    if(q.mode==='change'){label=q.task;prompt=sentence(q.from)+' '+sayBtn(sentence(q.from))+'<br><small>'+sentence(q.p)+'</small>';}
+    if(q.mode==='say')label='Powiedz po rosyjsku, potem porównaj z lektorem';
+    if(q.gap){label=(q.mode==='end'?'Wybierz końcówkę':'Wybierz formę')+' · '+q.verb;prompt=q.gap+'<br><small>'+sentence(q.p)+'</small>';}
+    body='<div class="goalcard"><div class="glab">'+label+'</div><div class="gpol">'+prompt+'</div></div>';
+    if(q.words){
+      body+='<div class="slot">'+(q.chosen.map((id,i)=>'<button class="chip" data-ru="remove:'+i+'">'+q.bank[id]+'</button>').join('')||'<span class="ph">Wybierz słowa. Stuknij ponownie, aby cofnąć.</span>')+'</div>'+
+        '<div class="bank">'+q.bank.map((w,i)=>'<button data-ru="tile:'+i+'" '+(q.chosen.includes(i)?'class="used" disabled':'')+'>'+w+'</button>').join('')+'</div>'+
+        '<div class="ru-actions">'+ruButton('check','Sprawdź',true)+ruButton('clear','Wyczyść')+ruButton('hint','🔊 Podpowiedź')+'</div>';
+    }else if(q.opts){
+      body+='<div class="'+(q.gap?'bank':'q-opts')+'">'+q.opts.map((w,i)=>'<button class="q-opt" data-ru="answer:'+i+'">'+(q.mode==='end'?'–':'')+w+'</button>').join('')+'</div>';
+    }else{
+      body+=q.show?ruAudioRow(q.s,q.p)+'<div class="ru-actions">'+ruButton('yes','Powiedziałem poprawnie',true)+ruButton('no','Do powtórki')+'</div>':ruButton('reveal','Posłuchaj i porównaj',true);
+    }
+    body+='<div class="ru-actions">'+ruButton('help','Lekcja')+ruButton('next','Pomiń ›')+'</div>';
+  }
+  return '<div class="view">'+top+body+'<div class="sessline">W tej sesji · '+u.session.ok+' / '+u.session.n+' poprawnych</div></div>';
+}
+function ruClearDecks(){
+  Object.assign(state,{fcDeck:[],fcIdx:0,fcFlip:false,revIdx:0,revFlip:false,mw:null,dlg:null});
+}
+function ruResetQuestion(){
+  stopSeq();ruUI.q=null;ruUI.notice='';ruUI.back=null;ruUI.advance=false;
+}
+function ruChangeStage(n){
+  if(n<1||n>10)return;
+  state.level.ru=n;saveLevel();
+  ruUI=ruDefault();ruUI.lesson=n-1;ruUI.tense=n===6?1:n===7?2:0;
+  resetExercises();
+}
+function ruAction(action){
+  const [id,value]=action.split(':'),i=Number(value),u=ruUI,q=u.q;
+  switch(id){
+    case 'start':return openTab('gen');
+    case 'resume':u.mode='tiles';u.topic='';return openTab('gen');
+    case 'go':return openTab(value);
+    case 'study':u.lesson=i;return openTab('course');
+    case 'stage':ruChangeStage(i);return openTab('gen');
+    case 'test':u.test={n:0,ok:0};break;
+    case 'cancel':u.test=null;break;
+    case 'testAnswer':{
+      const t=u.test;
+      if(t.opts[i]===t.q.p)t.ok++;else t.first=t.first||t.n+1;
+      t.n++;t.q=null;if(t.n===10)t.result=t.first||10;break;
+    }
+    case 'practice':return openTab('patterns');
+    case 'table':u.tense=i;return openTab('verbs');
+    case 'train':u.focus=u.verb;u.kind=ruEligible(0,'end').includes(ruByInf.get(u.verb))?'end':'form';return openTab('drill');
+    case 'number':return speak(ruNumber(u.number));
+    case 'hear':return playSeq((peopleFor(u.tense)).map(j=>({t:ruPeople[j]+' '+verbExample(ruByInf.get(u.verb),u.tense,j).ru,lang:TL()})));
+    case 'range':u.range=i;u.number=ruRanges[i][1];stopSeq();break;
+    case 'mode':case 'kind':case 'patternMode':u[id]=value;ruResetQuestion();break;
+    case 'tense':u.tense=i;stopSeq();if(state.tab==='drill')ruResetQuestion();break;
+    case 'back':{
+      const b=u.back;Object.assign(u,b.settings);u.back=null;return openTab(b.tab,true);
+    }
+    case 'help':
+      if(!q.done)q.help=true;
+      u.back={tab:state.tab,settings:{verb:u.verb,tense:u.tense,lesson:u.lesson}};
+      if(q.verb){u.verb=q.verb;u.tense=q.tense;return openTab('verbs',true);}
+      u.lesson=q.lesson;return openTab('course',true);
+    case 'next':
+      if(u.advance){u.lesson=lvlOf()-1;return openTab('gen');}
+      ruResetQuestion();break;
+    default:
+      if(!q||q.done)return;
+      switch(id){
+        case 'tile':if(!q.chosen.includes(i))q.chosen.push(i);break;
+        case 'remove':q.chosen.splice(i,1);break;
+        case 'clear':q.chosen=[];break;
+        case 'check':if(q.chosen.length)ruRecord(q,ruValid(q,q.chosen.map(j=>q.bank[j])));break;
+        case 'hint':q.help=true;return speak(sentence(q.s));
+        case 'play':return speak(sentence(q.s));
+        case 'show':q.help=true;q.show=true;break;
+        case 'reveal':q.show=true;speak(sentence(q.s));break;
+        case 'yes':case 'no':ruRecord(q,id==='yes');break;
+        case 'answer':ruRecord(q,q.opts[i]===q.answer);break;
+      }
+  }
+  render();
+  if(q?.done||id==='next'||id==='testAnswer')window.scrollTo(0,0);
+}
+function ruBind(){
+  const main=document.getElementById('main');
+  main.onclick=e=>{const b=e.target.closest('[data-ru]');if(b)ruAction(b.dataset.ru);};
+  main.onchange=e=>{
+    const id=e.target.dataset.ruSelect;if(!id)return;
+    const value=e.target.value;
+    if(id==='category')state.vocabCat=value;
+    else ruUI[id]=id==='lesson'?Number(value):value;
+    if(!ruUI.back)ruResetQuestion();
+    stopSeq();render();
+  };
+  if(state.tab==='numbers'){
+    document.getElementById('numberRange').oninput=e=>{
+      ruUI.number=Number(e.target.value);
+      document.getElementById('numberLabel').textContent=ruUI.number+' · '+ruNumber(ruUI.number);
+    };
+  }
+}
+
 /* ---- storage (safe; persists if browser allows) ---- */
 const SK='jezyklab_v4';
 function loadStore(){try{const s=localStorage.getItem(SK);return s?JSON.parse(s):{};}catch(e){return {};}}
@@ -436,11 +1042,16 @@ function stripAcc(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
 function normSpell(s,l){s=String(s).trim().toLowerCase().replace(/[?!.…¿¡]+/g,'').replace(/\s+/g,' ');if(l==='ru')s=s.replace(/ё/g,'е');return s;}
 function lvlOf(){return state.level[state.lang]||1;}
 const PRON_RE=/^(ja|ty|on|ona|ono|my|wy|oni|one)(\s*[\/(].*)?$/i;
-function levelItems(lang,lvl){return _levelItems(lang,lvl).filter(x=>!PRON_RE.test(String(x.p).trim()));}
+function levelItems(lang,lvl){return (lang==="ru"?ruDeck(lvl):_levelItems(lang,lvl)).filter(x=>!PRON_RE.test(String(x.p).trim()));}
 function _levelItems(lang,lvl){let o=[];if(lvl===1){const d=DATA[lang];d.phrases.forEach(r=>o.push({t:r[0],f:r[1],p:r[2]}));Object.values(d.vocab).forEach(a=>a.forEach(r=>o.push({t:r[0],f:r[1],p:r[2]})));}else{const d=extra(lang,lvl);if(d){(d.phrases||[]).forEach(r=>o.push({t:r[0],f:r[1],p:r[2]}));Object.values(d.vocab||{}).forEach(a=>a.forEach(r=>o.push({t:r[0],f:r[1],p:r[2]})));}}return o;}
-function levelSentences(lang,lvl){if(lvl===1)return DATA[lang].sentences;const d=extra(lang,lvl);return (d&&d.sentences)||[];}
-function shortDeck(l){let o=[];const lv=state.level[l]||1;for(let k=1;k<=lv;k++)o=o.concat(levelItems(l,k));return o;}
-function fullDeck(l){let o=shortDeck(l).slice();const lv=state.level[l]||1;for(let k=1;k<=lv;k++)levelSentences(l,k).forEach(g=>g.items.forEach(r=>o.push({t:r[0],f:r[1],p:r[2]})));return o;}
+function levelSentences(lang,lvl){
+  if(lang==='ru'){
+    const gr=lvl===1?DATA.ru.sentences:extra(lang,lvl)?.sentences||[];
+    return [...gr,{group:ruStages[lvl-1][0],items:ruExamples[lvl-1].map(q=>[sentence(q.s),'',sentence(q.p)])}];
+  }if(lvl===1)return DATA[lang].sentences;const d=extra(lang,lvl);return (d&&d.sentences)||[];}
+function shortDeck(l){let o=[];const lv=state.level[l]||1;for(let k=1;k<=lv;k++)o=o.concat(levelItems(l,k));return distinctDeck(l,o);}
+function distinctDeck(l,o){return l==="ru"?[...new Map(o.map(it=>[it.t,it])).values()]:o;}
+function fullDeck(l){let o=shortDeck(l).slice();const lv=state.level[l]||1;for(let k=1;k<=lv;k++)levelSentences(l,k).forEach(g=>g.items.forEach(r=>o.push({t:r[0],f:r[1],p:r[2]})));return distinctDeck(l,o);}
 function saveLevel(){const s=loadStore();s.level=state.level;saveStore(s);}
 const SRS_INT=[0,1,3,7,14,30];
 function todayDay(){return Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);}
@@ -462,8 +1073,20 @@ function saveDaily(){const s=loadStore();s.daily=state.daily;saveStore(s);}
 function freshDaily(){return {date:todayStr(),done:DAILY_TASKS.map(()=>false)};}
 function dailyCur(){const t=todayStr();let d=state.daily[state.lang];if(!d||d.date!==t){d=freshDaily();state.daily[state.lang]=d;saveDaily();}return d;}
 function initDaily(){const s=loadStore();const d=s.daily;state.daily={ru:(d&&d.ru)||null,es:(d&&d.es)||null};}
-function totalItems(){return fullDeck(state.lang).length;}
-function updateProgress(){if(state.lang==='zh')return;const total=totalItems(),k=state.known[state.lang].size,pct=total?Math.round(k/total*100):0;const f=document.getElementById('progFill'),n=document.getElementById('progNum');if(f)f.style.width=pct+'%';if(n)n.textContent=k+' / '+total+' · '+pct+'%';}
+function updateProgress(){
+  if(state.lang==='zh')return;
+  const f=document.getElementById('progFill'),n=document.getElementById('progNum');
+  if(state.lang==='es'){
+    const total=fullDeck('es').length,k=state.known.es.size,pct=total?Math.round(k/total*100):0;
+    if(f)f.style.width=pct+'%';
+    if(n)n.textContent=k+' / '+total+' · '+pct+'%';
+  }
+  if(state.lang==='ru'){
+    const a=ruStageStats(),count=a.recent?.length||0;
+    if(f)f.style.width=(a.passed?100:count*2.5)+'%';
+    if(n)n.textContent='Etap '+lvlOf()+' · '+(a.passed?'ukończony':count+'/40 · '+(count?Math.round(a.recent.filter(Boolean).length/count*100)+'%':'—'));
+  }
+  const label=document.querySelector?.('#progRow .plab');if(label)label.textContent=state.lang==='ru'?'Postęp etapu':'Opanowane';}
 
 /* timer */
 let timer={sec:0,id:null};
@@ -480,14 +1103,25 @@ function initStreak(){const st=loadStore();let s=st.streak||{date:null,count:0,b
   if(s.date===t){}else if(s.date&&dayDiff(s.date,t)===1){s.count+=1;}else{s.count=1;}
   s.date=t;s.best=Math.max(s.best||0,s.count);st.streak=s;saveStore(st);state.streak=s;}
 function paintStreak(){const el=document.getElementById('streak');if(el){const c=state.streak?state.streak.count:1;el.textContent='🔥 '+c+(c===1?' dzień':' dni');}}
-function paintLevel(){const el=document.getElementById('lvl');if(el){const r=state.level[state.lang]||1;el.innerHTML='<span style="opacity:.7;margin-right:4px">📚</span>'+[1,2,3].map(n=>'<button data-rng="'+n+'" style="border:none;background:'+(n<=r?'var(--accent)':'transparent')+';color:'+(n<=r?'#fff':'var(--ink-soft)')+';width:22px;height:22px;border-radius:6px;font-family:var(--disp);font-weight:700;font-size:12px;cursor:pointer;margin:0 1px">'+n+'</button>').join('');el.title='Zakres materiału: LVL 1–'+r+' (kliknij, by zmienić)';}}
+function paintLevel(){
+  const target=document.getElementById('lvl');
+  if(state.lang==='ru'&&target){
+    target.title=ruStageLine();
+    target.innerHTML='<select aria-label="Etap rosyjskiego">'+ruStages.map(([name],i)=>'<option value="'+(i+1)+'" '+(i+1===lvlOf()?'selected':'')+'>'+ (i+1)+'/10</option>').join('')+'</select>';
+    target.onchange=e=>ruChangeStage(+e.target.value);return;
+  }
+  if(target)target.onchange=null;
+const el=document.getElementById('lvl');if(el){const r=state.level[state.lang]||1;el.innerHTML='<span style="opacity:.7;margin-right:4px">📚</span>'+[1,2,3].map(n=>'<button data-rng="'+n+'" style="border:none;background:'+(n<=r?'var(--accent)':'transparent')+';color:'+(n<=r?'#fff':'var(--ink-soft)')+';width:22px;height:22px;border-radius:6px;font-family:var(--disp);font-weight:700;font-size:12px;cursor:pointer;margin:0 1px">'+n+'</button>').join('');el.title='Zakres materiału: LVL 1–'+r+' (kliknij, by zmienić)';}}
 
 function applyTheme(){const root=document.documentElement;const v=state.lang==='es'?'--es':state.lang==='zh'?'--audio':'--ru';root.style.setProperty('--accent','var('+v+')');root.style.setProperty('--accent-soft','color-mix(in srgb, var('+v+') 13%, transparent)');document.querySelectorAll('#langToggle button').forEach(b=>b.classList.toggle('active',b.dataset.l===state.lang));}
-function curSection(){return SECTIONS.find(s=>s.tabs.indexOf(state.tab)>=0)||SECTIONS[0];}
+function curSection(){return sections().find(s=>s.tabs.indexOf(state.tab)>=0)||SECTIONS[0];}
 function renderTabs(){const cs=curSection();
   document.getElementById('sections').innerHTML=SECTIONS.map(s=>'<button data-sec="'+s.id+'" class="'+(s.id===cs.id?'active':'')+'">'+s.label+'</button>').join('');
   const bn=document.getElementById('bottomnav');if(bn){bn.style.display='';bn.innerHTML=SECTIONS.map(s=>{const sp=s.label.split(' ');const ic=sp.shift();return '<button data-sec="'+s.id+'" class="'+(s.id===cs.id?'active':'')+'"><span class="bic">'+ic+'</span>'+sp.join(' ')+'</button>';}).join('');}
-  document.getElementById('tabs').innerHTML=cs.tabs.map(id=>{const t=TABS.find(x=>x.id===id);if(!t)return '';return '<button data-tab="'+id+'" class="'+(state.tab===id?'active':'')+'"><span class="ix">'+t.ix+'</span>'+t.label+'</button>';}).join('');}
+  const bar=document.getElementById('tabs'),sx=bar.scrollLeft||0;bar.innerHTML=cs.tabs.map(id=>{const t=TABS.find(x=>x.id===id)||{label:ruExtraTabs[id],ix:'•'};return '<button data-tab="'+id+'" class="'+(state.tab===id?'active':'')+'"><span class="ix">'+t.ix+'</span>'+t.label+'</button>';}).join('');bar.scrollLeft=sx;
+  const active=bar.querySelector?.('.active');
+  if(active&&(active.offsetLeft<sx||active.offsetLeft+active.offsetWidth>sx+bar.clientWidth))bar.scrollLeft=active.offsetLeft-10;
+}
 function readbar(l){return '<div class="readbar"><button class="btn primary" id="readPlay">▶ '+l+'</button><button class="btn ghost" id="readStop">■ Stop</button></div>';}
 
 /* ============== WIDOKI (skróty z v3) ============== */
@@ -500,7 +1134,7 @@ function tileGrid(arr){return '<div class="grid g-word">'+arr.map(r=>'<div class
 function viewNumbers(){const d=DATA[state.lang];return '<div class="view"><div class="head"><div class="eyebrow">02 · Fundament</div><h1>Liczby 0–20</h1></div><div class="note">Ciągłe odtwarzanie policzy 0–20 po '+(state.lang==='ru'?'rosyjsku':'hiszpańsku')+' (bez polskiego).</div>'+readbar('Odtwórz 0–20 po '+(state.lang==='ru'?'rosyjsku':'hiszpańsku'))+'<div class="grid g-word">'+d.numbers.map(n=>'<div class="tile word"><span class="badge">'+n[2]+'</span><div class="target">'+esc(n[0])+'</div><div class="ipa">'+esc(n[1])+'</div><div class="pl">liczba '+n[2]+'</div>'+sayBtn(n[0])+'</div>').join('')+'</div></div>';}
 function viewVerbs(){const d=DATA[state.lang],v=d.verbs[state.verbIdx];const forms=v.rows.map(r=>r[1]);const stem=lcp(forms);const rows=v.rows.map(r=>{const f=r[1],st=f.slice(0,stem.length),en=f.slice(stem.length);return '<tr><td class="osoba">'+esc(r[0])+'</td><td class="forma">'+(st?'<span class="stem">'+esc(st)+'</span>':'')+'<span class="end">'+esc(en)+'</span></td><td class="phon">'+esc(r[2])+'</td><td class="tr">'+esc(r[3])+'</td><td>'+sayBtn(r[1])+'</td></tr>';}).join('');const refCols=d.ref.map(r=>({h:r[0].replace(' koniugacja','').replace('grupa ',''),ends:r[1].split(' · ')}));const refTable='<div style="overflow-x:auto"><table class="ftable" style="font-size:13px"><tr><th>osoba</th>'+refCols.map(c=>'<th>'+esc(c.h)+'</th>').join('')+'</tr>'+v.rows.map((row,i)=>'<tr><td class="osoba">'+esc(row[0])+'</td>'+refCols.map(c=>'<td class="phon" style="font-weight:700">'+esc(c.ends[i]||'')+'</td>').join('')+'</tr>').join('')+'</table></div>';return '<div class="view"><div class="head"><div class="eyebrow">04 · System</div><h1>Czasowniki — odmiana z wymową</h1></div><div class="note">'+d.verbsNote+'</div><div class="verbpick">'+d.verbs.map((vb,i)=>'<button class="'+(i===state.verbIdx?'active':'')+'" data-verb="'+i+'">'+esc(vb.inf)+'<span class="gl">'+vb.gloss+'</span></button>').join('')+'</div>'+readbar('Przesłuchaj odmianę (PL + '+(state.lang==='ru'?'RU':'ES')+')')+'<div class="machine"><table class="ftable"><tr><th>osoba</th><th>forma</th><th>wymowa</th><th>tłumaczenie</th><th></th></tr>'+rows+'</table><div class="refcard"><div class="vstatus '+(v.reg?'reg':'irr')+'">'+(v.reg?'✓ regularny — '+esc(v.type):'△ '+esc(v.type)+' — formy na pamięć')+'</div><h4>Macierz końcówek (pionowo)</h4>'+refTable+'<div class="colorkey">Na <span class="end">kolorowo</span> część zmienna (zależna od osoby).</div></div></div></div>';}
 function viewPhrases(){const lang=state.lang,lv=lvlOf();let list=DATA[lang].phrases.slice();for(let k=2;k<=lv;k++){const d=extra(lang,k);if(d&&d.phrases)list=list.concat(d.phrases);}return '<div class="view"><div class="head"><div class="eyebrow">05 · Bloki · zakres LVL 1–'+lv+'</div><h1>Zwroty codzienne</h1></div><div class="note">Gotowe „chunki” — 🔊 i powtórz na głos.</div>'+readbar('Przesłuchaj stronę (PL + '+(lang==='ru'?'RU':'ES')+')')+tileGrid(list)+'</div>';}
-function viewSentences(){const lang=state.lang,lv=lvlOf();let groups=DATA[lang].sentences.slice();for(let k=2;k<=lv;k++){const d=extra(lang,k);if(d&&d.sentences)groups=groups.concat(d.sentences);}let g=groups.map(gr=>'<div class="sgroup"><h3><span class="tick"></span>'+gr.group+'</h3>'+gr.items.map(s=>'<div class="sent">'+sayBtn(s[0])+'<div class="body"><div class="t">'+esc(s[0])+'</div><div class="f">'+esc(s[1])+'</div><div class="p">'+esc(s[2])+'</div></div></div>').join('')+'</div>').join('');return '<div class="view"><div class="head"><div class="eyebrow">06 · Komunikacja · zakres LVL 1–'+lv+'</div><h1>Zdania na co dzień</h1></div><div class="note"><b>Serce poziomu komunikatywnego.</b> Ucz się całych zdań i mów na głos.</div>'+readbar('Przesłuchaj wszystkie (PL + '+(lang==='ru'?'RU':'ES')+')')+g+'</div>';}
+function viewSentences(){const lang=state.lang,lv=lvlOf();let groups=Array.from({length:lv},(_,i)=>levelSentences(lang,i+1)).flat();let g=groups.map(gr=>'<div class="sgroup"><h3><span class="tick"></span>'+gr.group+'</h3>'+gr.items.map(s=>'<div class="sent">'+sayBtn(s[0])+'<div class="body"><div class="t">'+esc(s[0])+'</div><div class="f">'+esc(s[1])+'</div><div class="p">'+esc(s[2])+'</div></div></div>').join('')+'</div>').join('');return '<div class="view"><div class="head"><div class="eyebrow">06 · Komunikacja · zakres LVL 1–'+lv+'</div><h1>Zdania na co dzień</h1></div><div class="note"><b>Serce poziomu komunikatywnego.</b> Ucz się całych zdań i mów na głos.</div>'+readbar('Przesłuchaj wszystkie (PL + '+(lang==='ru'?'RU':'ES')+')')+g+'</div>';}
 function vocabCats(lang){let out=[];Object.keys(DATA[lang].vocab).forEach(c=>out.push({name:c,lvl:1,items:DATA[lang].vocab[c]}));for(let k=2;k<=AVAIL_LEVELS;k++){const d=extra(lang,k);if(d&&d.vocab)Object.keys(d.vocab).forEach(c=>out.push({name:c,lvl:k,items:d.vocab[c]}));}return out;}
 function viewVocab(){const lang=state.lang,lv=lvlOf();const cats=vocabCats(lang).filter(c=>c.lvl<=lv);if(!state.vocabCat||!cats.find(c=>c.name===state.vocabCat))state.vocabCat=cats[0].name;const picker=cats.map(c=>'<button class="'+(c.name===state.vocabCat?'active':'')+'" data-cat="'+esc(c.name)+'">'+esc(c.name)+(c.lvl>1?' ·L'+c.lvl:'')+'</button>').join('');const cur=cats.find(c=>c.name===state.vocabCat);return '<div class="view"><div class="head"><div class="eyebrow">Dane · zakres LVL 1–'+lv+'</div><h1>Słownictwo tematyczne</h1></div><div class="verbpick">'+picker+'</div>'+readbar('Przesłuchaj „'+state.vocabCat+'” (PL + '+(lang==='ru'?'RU':'ES')+')')+tileGrid(cur.items)+'</div>';}
 
@@ -569,12 +1203,20 @@ function viewRace(){if(!state.race)state.race={phase:'start',mode:'text'};const 
   return '<div class="view"><div class="head"><div class="eyebrow">14 · Mini-gra</div><h1>Wyścig na czas 🏁</h1></div><div class="quiz"><div class="scorebar"><span>⏱ <b id="raceTime">'+r.timeLeft+'</b> s</span><span>combo <b id="raceCombo">x'+r.combo+'</b></span><span>wynik <b id="raceScore">'+r.score+'</b></span></div><div class="qprog"><i id="raceBar" style="width:'+(r.timeLeft/60*100)+'%"></i></div><div class="q-prompt" id="raceQ"></div><div class="q-sub" id="raceSub"></div><div class="q-opts" id="raceOpts"></div></div></div>';
 }
 
-function buildRead(){const d=DATA[state.lang],lang=state.lang,lv=lvlOf(),tl=TL(),pl=PL();let s=[];if(state.tab==='alpha'){d.alphabet.forEach(a=>{const say=(state.lang==='ru')?ruLetterSay(ruLow(a[0])):(a[3]||a[0]);if(say)s.push({t:say,lang:tl});});}else if(state.tab==='numbers'){d.numbers.forEach(n=>s.push({t:n[0],lang:tl}));}else if(state.tab==='pron'){d.pronouns.forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});});}else if(state.tab==='phrases'){let ph=d.phrases.slice();for(let k=2;k<=lv;k++){const e=extra(lang,k);if(e&&e.phrases)ph=ph.concat(e.phrases);}ph.forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});});}else if(state.tab==='sentences'){let gr=d.sentences.slice();for(let k=2;k<=lv;k++){const e=extra(lang,k);if(e&&e.sentences)gr=gr.concat(e.sentences);}gr.forEach(g=>g.items.forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});}));}else if(state.tab==='vocab'){const cur=vocabCats(lang).find(c=>c.name===state.vocabCat);(cur?cur.items:[]).forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});});}else if(state.tab==='verbs'){const v=d.verbs[state.verbIdx];s.push({t:v.inf,lang:tl});s.push({t:v.gloss,lang:pl});v.rows.forEach(r=>{s.push({t:r[1],lang:tl});s.push({t:r[3],lang:pl});});}return s;}
+function buildRead(){
+  if(state.lang==='ru'){
+    let rows;
+    if(state.tab==='numbers')return ruNumberRows().map(r=>({t:r[0],lang:TL()}));
+    if(state.tab==='vocab')rows=ruLibrary.get(state.vocabCat).map(x=>x.row).filter(r=>!ruSkipped.has(r[0]));
+    if(state.tab==='sentences')rows=Array.from({length:lvlOf()},(_,i)=>levelSentences('ru',i+1)).flatMap(gs=>gs.flatMap(g=>g.items));
+    if(rows)return rows.flatMap(r=>[{t:r[0],lang:TL()},{t:r[2],lang:PL()}]);
+  }
+const d=DATA[state.lang],lang=state.lang,lv=lvlOf(),tl=TL(),pl=PL();let s=[];if(state.tab==='alpha'){d.alphabet.forEach(a=>{const say=(state.lang==='ru')?ruLetterSay(ruLow(a[0])):(a[3]||a[0]);if(say)s.push({t:say,lang:tl});});}else if(state.tab==='numbers'){d.numbers.forEach(n=>s.push({t:n[0],lang:tl}));}else if(state.tab==='pron'){d.pronouns.forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});});}else if(state.tab==='phrases'){let ph=d.phrases.slice();for(let k=2;k<=lv;k++){const e=extra(lang,k);if(e&&e.phrases)ph=ph.concat(e.phrases);}ph.forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});});}else if(state.tab==='sentences'){let gr=d.sentences.slice();for(let k=2;k<=lv;k++){const e=extra(lang,k);if(e&&e.sentences)gr=gr.concat(e.sentences);}gr.forEach(g=>g.items.forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});}));}else if(state.tab==='vocab'){const cur=vocabCats(lang).find(c=>c.name===state.vocabCat);(cur?cur.items:[]).forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});});}else if(state.tab==='verbs'){const v=d.verbs[state.verbIdx];s.push({t:v.inf,lang:tl});s.push({t:v.gloss,lang:pl});v.rows.forEach(r=>{s.push({t:r[1],lang:tl});s.push({t:r[3],lang:pl});});}return s;}
 
 function viewDaily(){const dy=dailyCur();const done=dy.done.filter(Boolean).length,total=DAILY_TASKS.length,pct=Math.round(done/total*100);
-  const tasks=DAILY_TASKS.map((t,i)=>'<div class="sent"><div class="body"><div class="t">'+t.icon+' '+esc(t.label)+'</div></div><div style="display:flex;gap:6px;align-items:center"><button class="btn small" data-go="'+t.tab+'">Przejdź ▸</button><button class="btn small '+(dy.done[i]?'ok':'')+'" data-done="'+i+'">'+(dy.done[i]?'✓':'zrób')+'</button></div></div>').join('');
+  const tasks=(state.lang==='ru'?ruTasks:DAILY_TASKS).map((t,i)=>'<div class="sent"><div class="body"><div class="t">'+(t.icon||'')+' '+esc(t.label)+'</div></div><div style="display:flex;gap:6px;align-items:center"><button class="btn small" data-go="'+t.tab+'">Przejdź ▸</button><button class="btn small '+(dy.done[i]?'ok':'')+'" data-done="'+i+'">'+(dy.done[i]?'✓':'zrób')+'</button></div></div>').join('');
   const doneMsg=done>=total?'<div class="note" style="border-left-color:var(--ok)"><b style="color:var(--ok)">✓ Sesja dnia ukończona!</b> 🔥 Seria: '+(state.streak?state.streak.count:1)+'. Wróć jutro, żeby ją podtrzymać.</div>':'';
-  return '<div class="view"><div class="head"><div class="eyebrow">Plan dnia · ~15 min</div><h1>Sesja dnia</h1></div><div class="note">Krótka, codzienna rutyna to najskuteczniejszy sposób nauki (regularność > intensywność). Plan jest <b>osobny dla każdego języka</b> ('+(state.lang==='ru'?'rosyjski':'hiszpański')+') i resetuje się każdego dnia. Odhacz kolejne kroki.</div>'
+  return '<div class="view"><div class="head"><div class="eyebrow">Plan dnia · ~' + (state.lang==="ru"?20:15) + ' min</div><h1>Sesja dnia</h1></div><div class="note">Krótka, codzienna rutyna to najskuteczniejszy sposób nauki (regularność > intensywność). Plan jest <b>osobny dla każdego języka</b> ('+(state.lang==='ru'?'rosyjski':'hiszpański')+') i resetuje się każdego dnia. Odhacz kolejne kroki.</div>'
     +'<div class="prog" style="padding:0;margin:6px 0 16px"><span class="plab">Dziś</span><span class="ptrack"><i style="width:'+pct+'%"></i></span><span class="pnum">'+done+' / '+total+'</span></div>'
     +doneMsg+tasks+'</div>';
 }
@@ -614,12 +1256,13 @@ function viewMissing(){const lang=state.lang;if(!state.mw)newMW();const M=state.
 }
 function viewStats(){const lang=state.lang;const srs=state.srs[lang];const ents=Object.keys(srs);let mastered=0,learning=0;ents.forEach(t=>{const b=srs[t].box;if(b>=4)mastered++;else learning++;});const due=dueList(lang).length;const st=state.stats[lang];const streak=state.streak?state.streak.count:1;
   const modes=[['quiz','Quiz'],['race','Wyścig'],['spell','Pisownia'],['missing','Brakujące słowo']];
+  if(lang==='ru')modes.push(...ruModesStats);
   const acc=modes.map(m=>{const e=st[m[0]];if(!e||!e.n)return '';const p=Math.round(e.ok/e.n*100);return '<div class="sent"><div class="body"><div class="t">'+m[1]+'</div><div class="p">'+e.ok+' / '+e.n+' poprawnych</div></div><div style="font-family:var(--disp);font-weight:700;font-size:18px;color:'+(p>=70?'var(--ok)':p>=40?'var(--accent)':'var(--warn)')+'">'+p+'%</div></div>';}).filter(Boolean).join('')||'<div class="note">Brak danych — poćwicz w wyścigu, pisowni lub „brakującym słowie”.</div>';
   const conf=ents.map(t=>({t:t,m:srs[t].misses||0})).filter(x=>x.m>0).sort((a,b)=>b.m-a.m).slice(0,6);
   const hw=hardWords(lang);const confHtml=conf.length?conf.map(x=>{const it=findItem(x.t);return '<div class="sent">'+sayBtn(it.t)+'<div class="body"><div class="t">'+esc(it.t)+'</div><div class="p">'+esc(it.p)+'</div></div><div style="color:var(--warn);font-family:var(--mono);font-size:12px">'+x.m+'×'+(hw.includes(x.t)?' 🔁':'')+'</div></div>';}).join(''):'<div class="note">Jeszcze brak często mylonych słów — dobrze!</div>';
   return '<div class="view"><div class="head"><div class="eyebrow">Postępy · '+(lang==='ru'?'rosyjski':'hiszpański')+'</div><h1>Statystyki</h1></div>'
     +'<div class="grid g-word"><div class="tile"><div class="target">'+mastered+'</div><div class="pl">utrwalone (box 4–5)</div></div><div class="tile"><div class="target">'+learning+'</div><div class="pl">w nauce (box 1–3)</div></div><div class="tile"><div class="target">'+due+'</div><div class="pl">do powtórki dziś</div></div><div class="tile"><div class="target">🔥 '+streak+'</div><div class="pl">seria dni</div></div></div>'
-    +'<h3 style="font-family:var(--disp);margin:18px 0 8px">Skuteczność wg trybu</h3>'+acc
+    +(lang==='ru'?ruHint(ruStageLine()+' · '+ruButton('go:errors','Moje błędy ('+ruErrors().length+')')):'')+'<h3 style="font-family:var(--disp);margin:18px 0 8px">Skuteczność wg trybu</h3>'+acc
     +'<h3 style="font-family:var(--disp);margin:18px 0 8px">Najczęściej mylone</h3>'+(hw.length?'<div class="note">🔁 = słowo codziennie trafia na koniec Powtórek, aż zaczniesz je pewnie pamiętać.</div>':'')+confHtml+'</div>';
 }
 function viewChinaList(){const tiles=CHINA.map(c=>'<div class="tile word"><div class="target" style="font-size:30px">'+esc(c[0])+'</div><div class="ipa"><b>'+esc(c[1])+'</b> · ['+esc(c[2])+']</div><div class="pl">'+esc(c[3])+'</div>'+sayBtnL(c[4]||c[0],'zh-CN')+'</div>').join('');
@@ -638,11 +1281,16 @@ function viewChina(){const modeBar='<div class="verbpick" style="margin-bottom:4
 }
 function renderZh(){const sec=document.getElementById('sections');if(sec)sec.innerHTML='<button class="active" style="flex:1">🇨🇳 Chiny — przetrwanie</button>';const bn=document.getElementById('bottomnav');if(bn)bn.style.display='none';const tb=document.getElementById('tabs');if(tb)tb.innerHTML='';const lvl=document.getElementById('lvl');if(lvl)lvl.innerHTML='';const pr=document.getElementById('progRow');if(pr)pr.style.display='none';document.getElementById('main').innerHTML=viewChina();bind();}
 function keepScroll(y){window.scrollTo({top:y,left:0,behavior:'instant'});}
-function render(){const _sy=window.scrollY;const _m=document.getElementById('main');if(_m)_m.style.minHeight=_m.offsetHeight+'px';applyTheme();paintStreak();if(state.lang==='zh'){renderZh();keepScroll(_sy);if(_m)requestAnimationFrame(()=>{_m.style.minHeight='';});return;}const pr=document.getElementById('progRow');if(pr)pr.style.display='';renderTabs();const map={guide:viewGuide,daily:viewDaily,alpha:viewAlpha,numbers:viewNumbers,verbs:viewVerbs,phrases:viewPhrases,sentences:viewSentences,gen:viewGen,vocab:viewVocab,cards:viewCards,dialogs:viewDialogs,spell:viewSpell,review:viewReview,missing:viewMissing,stats:viewStats,race:viewRace};document.getElementById('main').innerHTML=(map[state.tab]||viewGuide)();updateProgress();paintLevel();bind();keepScroll(_sy);if(_m)requestAnimationFrame(()=>{_m.style.minHeight='';});
+function render(){const _sy=window.scrollY;const _m=document.getElementById('main');if(_m)_m.style.minHeight=_m.offsetHeight+'px';applyTheme();paintStreak();if(state.lang==='zh'){renderZh();keepScroll(_sy);if(_m)requestAnimationFrame(()=>{_m.style.minHeight='';});return;}const pr=document.getElementById('progRow');if(pr)pr.style.display='';renderTabs();const map={guide:viewGuide,daily:viewDaily,alpha:viewAlpha,numbers:viewNumbers,verbs:viewVerbs,phrases:viewPhrases,sentences:viewSentences,gen:viewGen,vocab:viewVocab,cards:viewCards,dialogs:viewDialogs,spell:viewSpell,review:viewReview,missing:viewMissing,stats:viewStats,race:viewRace};
+  if(state.lang==='ru')Object.assign(map,{guide:ruGuide,gen:ruExercise,drill:ruExercise,patterns:ruExercise,errors:ruExercise,verbs:ruVerbView,course:ruCourse,numbers:ruNumbers,vocab:ruVocabulary});
+  document.getElementById('main').innerHTML=(map[state.tab]||viewGuide)();updateProgress();paintLevel();bind();keepScroll(_sy);if(_m)requestAnimationFrame(()=>{_m.style.minHeight='';});
   if(state.tab==='missing'&&state.mw&&!state.mw.played){state.mw.played=true;speak(state.mw.item.t);}
   if(state.tab==='dialogs'&&state.dlg&&!state.dlg.done){const d=DLG[state.lang][state.dlg.di];let last=null;state.dlg.trail.forEach(e=>{if(e.ty==='m')last=e.ni;});if(last!=null)speak(d.n[last][1]);}
 }
 function bind(){
+  if(state.lang==='ru')ruBind();
+  else {const main=document.getElementById('main');main.onclick=main.onchange=null;}
+
   const rp=document.getElementById('readPlay');if(rp)rp.onclick=()=>playSeq(buildRead());
   const rs=document.getElementById('readStop');if(rs)rs.onclick=()=>stopSeq();
   document.querySelectorAll('[data-verb]').forEach(b=>b.onclick=()=>{stopSeq();state.verbIdx=+b.dataset.verb;render();});
@@ -688,14 +1336,19 @@ function bind(){
     else if(r.phase==='done'){const a=document.getElementById('raceAgain');if(a)a.onclick=()=>{startRace();render();};const m=document.getElementById('raceMenu');if(m)m.onclick=()=>{state.race={phase:'start',mode:r.mode};render();};}
   }
 }
-function openTab(tab){
+function openTab(tab,keep=false){
+  if(state.lang==='ru'&&!keep){
+    ruResetQuestion();ruUI.test=null;
+    if(tab==='patterns'&&state.tab!=='course')ruUI.lesson=lvlOf()-1;
+  }
+
   stopSeq();raceStop();state.race=null;
   state.tab=tab;render();window.scrollTo(0,0);
 }
 for(const id of ['bottomnav','sections']){
   document.getElementById(id).addEventListener('click',e=>{
     const b=e.target.closest('[data-sec]');
-    const section=b&&SECTIONS.find(x=>x.id===b.dataset.sec);
+    const section=b&&sections().find(x=>x.id===b.dataset.sec);
     if(section)openTab(section.tabs[0]);
   });
 }
@@ -710,16 +1363,20 @@ function resetExercises(){
 }
 document.getElementById('lvl').addEventListener('click',e=>{
   const b=e.target.closest('[data-rng]');if(!b)return;
-  const n=+b.dataset.rng;if(n===state.level[state.lang])return;
+  const n=+b.dataset.rng;if(state.lang==="ru")return ruChangeStage(n);if(n===state.level[state.lang])return;
   state.level[state.lang]=n;saveLevel();resetExercises();
 });
 document.getElementById('langToggle').addEventListener('click',e=>{
   const b=e.target.closest('[data-l]');if(!b)return;
-  state.lang=b.dataset.l;state.verbIdx=0;resetExercises();window.scrollTo(0,0);
+  state.lang=b.dataset.l;state.verbIdx=0;
+  if(state.lang==='ru'){ruUI=ruDefault();ruUI.lesson=lvlOf()-1;ruUI.tense=lvlOf()===6?1:lvlOf()===7?2:0;}
+  if(!sections().some(s=>s.tabs.includes(state.tab)))state.tab='guide';
+resetExercises();window.scrollTo(0,0);
 });
 
 /* init: restore known + streak */
 (function(){const st=loadStore();if(st.known){if(st.known.ru)state.known.ru=new Set(st.known.ru);if(st.known.es)state.known.es=new Set(st.known.es);}if(st.level){state.level.ru=st.level.ru||1;state.level.es=st.level.es||1;}if(st.srs){if(st.srs.ru)state.srs.ru=st.srs.ru;if(st.srs.es)state.srs.es=st.srs.es;}if(st.stats){if(st.stats.ru)state.stats.ru=st.stats.ru;if(st.stats.es)state.stats.es=st.stats.es;}['ru','es'].forEach(lg=>{state.known[lg].forEach(t=>{if(!state.srs[lg][t])state.srs[lg][t]={box:4,hits:1,misses:0,due:todayDay()+SRS_INT[4]};});});initStreak();initDaily();})();
+ruUI.lesson=lvlOf()-1;ruUI.tense=lvlOf()===6?1:lvlOf()===7?2:0;
 timerStart();timerPaint();render();
 </script>
 </body>
