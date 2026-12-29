@@ -493,7 +493,7 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
 
 <script>
 "use strict";
-const APP_VERSION="1.15.0";
+const APP_VERSION="1.15.1";
 const $=s=>document.querySelector(s);
 const BASE_HABITS=[
   {k:"read",name:"Czytanie",base:20,opts:[20,30,40]},
@@ -504,7 +504,6 @@ const AUTO={read:"z audiobooka",lang:"z Lango"};
 const BUILTIN_COL={read:"var(--read)",med:"var(--med)",lang:"var(--lang)"};
 const MONTHS=["styczeń","luty","marzec","kwiecień","maj","czerwiec","lipiec","sierpień","wrzesień","październik","listopad","grudzień"];
 const MONTHS_GEN=["stycznia","lutego","marca","kwietnia","maja","czerwca","lipca","sierpnia","września","października","listopada","grudnia"];
-const MONTHS_LOC=["styczniu","lutym","marcu","kwietniu","maju","czerwcu","lipcu","sierpniu","wrześniu","październiku","listopadzie","grudniu"];
 const DOW=["pon","wt","śr","czw","pt","sob","nd"];
 const DOW_FULL=["niedziela","poniedziałek","wtorek","środa","czwartek","piątek","sobota"];
 const pad=n=>String(n).padStart(2,"0");
@@ -533,8 +532,18 @@ let S={kv:{},cursor:null,session:null,cfg:{},langoScore:null,lastSync:0};
 try{const v=JSON.parse(localStorage.getItem(LSK)||"null");if(v)S=Object.assign(S,v)}catch(e){}
 function saveLocal(){try{localStorage.setItem(LSK,JSON.stringify(S));return true}catch(e){toast("Brak miejsca w pamięci przeglądarki");return false}}
 function get(k){const e=S.kv[k];return e?e.v:undefined}
-function putQuiet(k,v){S.kv[k]={v:v,t:Date.now(),d:1};const saved=saveLocal();paintSync();return saved}
-function put(k,v){const saved=putQuiet(k,v);queueSync(2000);return saved}
+// Save related changes together. Failed writes must not appear in the sync queue.
+function commit(changes,quiet=false){
+  const previous=S.kv,now=Date.now();
+  S.kv={...previous};
+  for(const [k,v] of Object.entries(changes))S.kv[k]={v,t:now,d:1};
+  if(!saveLocal()){S.kv=previous;return false}
+  paintSync();
+  if(!quiet)queueSync(2000);
+  return true;
+}
+function putQuiet(k,v){return commit({[k]:v},true)}
+function put(k,v){return commit({[k]:v})}
 
 /* ================= sync (Supabase REST, no library) ================= */
 function cfg(){const c=window.HUB_CONFIG||{};return{url:String(S.cfg.url||c.supabaseUrl||"").trim().replace(/\/+$/,""),key:String(S.cfg.key||c.supabaseKey||"").trim()}}
@@ -586,7 +595,7 @@ async function push(failed){
     const part=dirty.slice(i,i+200);
     await rest("hub_kv?on_conflict=user_id,key",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
       body:JSON.stringify(part.map(([k,e])=>({user_id:S.session.uid,key:k,value:k.startsWith("bcov:")?(typeof e.v==="string"?e.v:e.v?coverData(k.slice(5)):null):(e.v===undefined?null:e.v),updated_at:e.t})))});
-    part.forEach(([k,e])=>{const cur=S.kv[k];if(cur&&cur.t===e.t)cur.d=0});
+    part.forEach(([k,e])=>{const cur=S.kv[k];if(cur===e)cur.d=0});
   }
   if(dirty.length)saveLocal();
 }
@@ -665,13 +674,21 @@ function mergeDay(a,b){ // a, b: {v,t}; per field the later change wins (a delet
   o._t=t;return o;
 }
 function settings(){return get("settings")||{book:"",lang:""}}
-function isDone(d,k){return !!dayData(d)[k]}
+// Old entries without a measured duration retain their original completion flag.
+function goalMet(v,h){
+  const sec=v[h.k+"TotalSec"];
+  return Number.isFinite(sec)?sec>=h.base*60:!!v[h.k];
+}
+function isDone(d,k){
+  const h=habitsOn(d).find(x=>x.k===k);
+  return !!h&&goalMet(dayData(d),h);
+}
 function streak(test){let d=today(),n=0;if(!test(d))d.setDate(d.getDate()-1);while(test(d)&&n<3000){n++;d.setDate(d.getDate()-1)}return n}
 /* habits are editable (synced key "habits"); each one is active from its "from" day to its "to" day,
    so past days keep the habits they had */
-function habitsAll(){const v=get("habits");const l=Array.isArray(v)&&v.length?v:BASE_HABITS;return l.map(h=>Object.assign({},h,{auto:AUTO[h.k]}))}
+function habitsAll(){const v=get("habits");return Array.isArray(v)&&v.length?v:BASE_HABITS}
+function habitsIn(start,end){return habitsAll().filter(h=>(!h.from||h.from<=end)&&(!h.to||h.to>=start))}
 function isOn(h,d){const k=keyOf(d);return (!h.from||k>=h.from)&&(!h.to||k<=h.to)}
-// Preserve the pre-1.14 estimate for legacy ticks which had no minute field.
 function goalOn(h,d){
   if(!h.goals)return h.base;
   const day=keyOf(d);
@@ -699,12 +716,7 @@ function timeEntry(h,seconds,automatic=false){
   return {[k]:total>=h.base*60?"done":null,[k+"TotalSec"]:total,
     [k+"Min"]:Math.floor(total/60)||null,[k+"Auto"]:automatic?1:null};
 }
-function manualEntry(h,minutes){return timeEntry(h,minutes*60)}
 function totalSeconds(v,h){return Math.round(minutesOf(v,h)*60)}
-function plusTime(h,d,seconds){
-  const v=dayData(d);
-  return timeEntry(h,totalSeconds(v,h)+seconds);
-}
 function fmtMin(m){
   const n=Math.round(m);
   if(m>0&&!n)return "poniżej 1 min";
@@ -714,7 +726,17 @@ function fmtDuration(seconds){
   const m=Math.floor(seconds/60),s=seconds%60;
   return s?(m?fmtMin(m)+" ":"")+s+" s":fmtMin(m);
 }
-const allDone=d=>{const hs=habitsOn(d);return hs.length>0&&hs.every(h=>isDone(d,h.k))};
+function allDone(d){
+  const v=dayData(d),hs=habitsOn(d);
+  return hs.length>0&&hs.every(h=>goalMet(v,h));
+}
+function daySummary(d){
+  const v=dayData(d),hs=habitsOn(d),done=hs.filter(h=>goalMet(v,h));
+  const dots=hs.map(h=>'<i'+(done.includes(h)?' style="background:'+hcol(h)+'"':'')+'></i>').join("");
+  const score=done.length+" z "+hs.length;
+  return {hs,dots,score,full:hs.length>0&&done.length===hs.length,
+    label:d.getDate()+" "+MONTHS_GEN[d.getMonth()]+": "+score};
+}
 function weekKey(d){const m=new Date(d);m.setDate(d.getDate()-(d.getDay()+6)%7);return keyOf(m)}
 /* full-day streak with protection: one missed day per week (Mon–Sun) doesn't break the run.
    A protected day isn't counted. Today never breaks the run (it isn't over yet). */
@@ -735,7 +757,7 @@ function streakInfo(){
 const checkSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function habitSub(h,dd){
   const sec=totalSeconds(dd,h),set=settings();
-  if(dd[h.k])return "Zrobione · "+fmtDuration(sec);
+  if(goalMet(dd,h))return "Zrobione · "+fmtDuration(sec);
   if(sec)return fmtDuration(sec)+" / "+fmtMin(h.base);
   if(h.k==="read"&&set.book)return set.book+" · "+fmtMin(h.base);
   if(h.k==="lang"&&set.lang)return set.lang+" · "+fmtMin(h.base);
@@ -745,21 +767,22 @@ let otherOpen=null;
 function editTime(h,d,seconds,add){
   if(keyOf(d)===keyOf(today())){flushListen();flushLang()}
   const before=totalSeconds(dayData(d),h);
-  const patch=add?plusTime(h,d,seconds):timeEntry(h,seconds);
+  const patch=timeEntry(h,seconds+(add?before:0));
   otherOpen=null;
   if(!setDay(d,patch))return;
   const stamp=dayData(d)._t[h.k+"TotalSec"];
   toast(add?"Dodano "+fmtDuration(seconds):"Ustawiono "+fmtDuration(seconds),()=>{
     const v=dayData(d);
-    if(v._t?.[h.k+"TotalSec"]!==stamp)return toast("Czas został już zmieniony");
-    setDay(d,timeEntry(h,before));
+    if(v._t?.[h.k+"TotalSec"]!==stamp||v[h.k+"TotalSec"]!==patch[h.k+"TotalSec"])return toast("Czas został już zmieniony");
+    const currentHabit=habitsOn(d).find(x=>x.k===h.k);
+    if(currentHabit)setDay(d,timeEntry(currentHabit,before));
   });
 }
 function habitEl(h,d,withExtra){
-  const dd=dayData(d),st=dd[h.k]||"",sk=streak(x=>isDone(x,h.k));
+  const dd=dayData(d),st=goalMet(dd,h),sk=streak(x=>isDone(x,h.k));
   const el=document.createElement("div");
   el.className="habit"+(st?" done":"");el.dataset.k=h.k;el.style.setProperty("--c",hcol(h));
-  el.innerHTML='<button class="check" aria-label="'+esc(h.name)+(st?': wyzeruj czas':': zalicz cel')+'" aria-pressed="'+(!!st)+'">'+checkSvg+'</button>'+
+  el.innerHTML='<button class="check" aria-label="'+esc(h.name)+(st?': wyzeruj czas':': zalicz cel')+'" aria-pressed="'+st+'">'+checkSvg+'</button>'+
     '<div class="hname">'+esc(h.name)+'</div><div class="streak">'+sk+' '+plDays(sk)+'<small>seria</small></div><div class="hsub"></div><div class="hextra"></div>';
   el.querySelector(".hsub").textContent=habitSub(h,dd);
   el.querySelector(".check").onclick=()=>editTime(h,d,st?0:h.base*60,false);
@@ -834,19 +857,16 @@ function saveWatch(){
   const w=pausedWatch(watch),seconds=watchSeconds(w);
   if(seconds<1)return toast("Stoper nie odmierzył jeszcze sekundy");
   if(seconds>6*3600&&!confirm("Dodać "+fmtDuration(seconds)+" do nawyku „"+w.name+"”?"))return;
-  const edits=[];
+  const edits={};
   let carry=0;
   for(const [key,ms] of Object.entries(w.parts)){
     const d=new Date(key+"T00:00:00"),h=habitsOn(d).find(x=>x.k===w.k);
     if(!h)return toast("Przywróć nawyk przed zapisaniem czasu");
     const sec=Math.floor((ms+carry)/1000);carry=(ms+carry)%1000;
-    if(sec)edits.push([d,plusTime(h,d,sec)]);
+    if(sec)edits["h:"+key]=patchedDay(d,timeEntry(h,totalSeconds(dayData(d),h)+sec));
   }
   // Commit all affected days together before removing the recoverable local stopwatch.
-  const old=S.kv,updated={...old};
-  for(const [d,patch] of edits)updated["h:"+keyOf(d)]={v:patchedDay(d,patch),d:1,t:Date.now()};
-  S.kv=updated;
-  if(!saveLocal()){S.kv=old;return}
+  if(!commit(edits,true))return;
   writeWatch(null);
   queueSync(300);renderAll();toast("Dodano "+fmtDuration(seconds));
 }
@@ -871,23 +891,35 @@ window.addEventListener("storage",e=>{if(e.key===WATCH_KEY){watch=readWatch();re
 function dateLabel(d){return DOW_FULL[d.getDay()]+", "+d.getDate()+" "+MONTHS_GEN[d.getMonth()]+" "+d.getFullYear()}
 function saveSentence(d,txt){
   const old=dayData(d).note;
-  patchDay(d,{note:txt.trim()?txt:null});
+  if(!patchDay(d,{note:txt.trim()?txt:null}))return;
   if(old&&!txt.trim()){
     const stamp=dayData(d)._t.note;
     toast("Usunięto zdanie dnia",()=>{
-      if(dayData(d)._t?.note!==stamp)return toast("Wpis został już zmieniony");
+      if(dayData(d)._t?.note!==stamp||dayData(d).note)return toast("Wpis został już zmieniony");
       patchDay(d,{note:old});renderAll();
     });
   }
 }
-const noteEl=$("#note");let noteTimer;
-noteEl.addEventListener("input",()=>{
-  const d=new Date(sel),txt=noteEl.value;clearTimeout(noteTimer);
-  noteTimer=setTimeout(()=>{saveSentence(d,txt);renderMonth()},700);
-});
-const sNoteEl=$("#sNote");let sNoteTimer;
-sNoteEl.addEventListener("input",()=>{const d=today(),txt=sNoteEl.value;clearTimeout(sNoteTimer);
-  sNoteTimer=setTimeout(()=>saveSentence(d,txt),700)});
+const noteEl=$("#note"),sNoteEl=$("#sNote");
+let pendingNote=null,noteTimer;
+function flushNote(refresh=false){
+  if(!pendingNote)return;
+  clearTimeout(noteTimer);
+  const {date,text}=pendingNote;
+  pendingNote=null;
+  saveSentence(date,text);
+  if(refresh&&current==="habits")renderMonth();
+}
+for(const input of [noteEl,sNoteEl]){
+  input.addEventListener("input",()=>{
+    const date=input===noteEl?new Date(sel):today();
+    if(pendingNote&&+pendingNote.date!==+date)flushNote();
+    pendingNote={date,text:input.value};
+    clearTimeout(noteTimer);
+    noteTimer=setTimeout(()=>flushNote(true),700);
+  });
+  input.addEventListener("blur",()=>flushNote());
+}
 function renderHabits(){
   const t=today(),isToday=keyOf(sel)===keyOf(t),dd=dayData(sel);
   $("#hDate").textContent=dateLabel(sel);
@@ -902,7 +934,7 @@ function renderHabits(){
 }
 function renderLegend(){
   const vs=keyOf(view),ve=keyOf(new Date(view.getFullYear(),view.getMonth()+1,0));
-  const hs=habitsAll().filter(h=>(!h.from||h.from<=ve)&&(!h.to||h.to>=vs));
+  const hs=habitsIn(vs,ve);
   $("#legend").innerHTML=hs.map(h=>'<span><i style="background:'+hcol(h)+'"></i>'+esc(h.name.toLowerCase())+'</span>').join("")+'<span><i class="nmark"></i>wpis w dzienniku</span>';
   const on=habitsOn(today()),rd=on.find(h=>h.k==="read"),lg=on.find(h=>h.k==="lang");
   const auto=[lg&&(lg.base+" min nauki w Lango zalicza „"+lg.name+"”"),rd&&(rd.base+" min słuchania audiobooka zalicza „"+rd.name+"”")].filter(Boolean);
@@ -918,17 +950,16 @@ function renderMonth(){
   const first=(view.getDay()+6)%7,n=new Date(view.getFullYear(),view.getMonth()+1,0).getDate(),t=today();
   const days=monthDays(view),el=days.length;
   const vs=keyOf(view),ve=keyOf(new Date(view.getFullYear(),view.getMonth()+1,0)),si=streakInfo();
-  const rows=habitsAll().filter(h=>(!h.from||h.from<=ve)&&(!h.to||h.to>=vs)).map(h=>{const ad=days.filter(d=>isOn(h,d));return{lab:h.name,c:hcol(h),k:ad.filter(d=>isDone(d,h.k)).length,n:ad.length}})
+  const rows=habitsIn(vs,ve).map(h=>{const ad=days.filter(d=>isOn(h,d));return{lab:h.name,c:hcol(h),k:ad.filter(d=>isDone(d,h.k)).length,n:ad.length}})
     .concat([{lab:"Pełne dni",c:"var(--fg)",k:days.filter(allDone).length,n:el}]);
   $("#stats").innerHTML=rows.map(r=>{const p=r.n?Math.round(r.k/r.n*100):0;return '<div class="stat" style="--c:'+r.c+'"><span class="lab">'+esc(r.lab)+'</span><span class="pct">'+(r.n?p+"%":"–")+'</span><span class="bar"><span style="width:'+p+'%"></span></span><span class="cnt">'+r.k+' z '+r.n+' dni</span></div>'}).join("");
   for(let i=0;i<first;i++){const e=document.createElement("div");e.className="day out";g.appendChild(e)}
   for(let d=1;d<=n;d++){
-    const date=new Date(view.getFullYear(),view.getMonth(),d),dd=dayData(date),fut=date>t;
+    const date=new Date(view.getFullYear(),view.getMonth(),d),dd=dayData(date),fut=date>t,summary=daySummary(date);
     const b=document.createElement("button");
-    b.className="day"+(fut?" future":"")+(keyOf(date)===keyOf(sel)?" sel":"")+(allDone(date)?" full":"")+(si.shields.has(keyOf(date))?" shield":"")+(dd.note?" hasnote":"");
-    const hsD=habitsOn(date);
-    b.innerHTML=d+'<span class="dots">'+hsD.map(h=>'<i'+(dd[h.k]?' style="background:'+hcol(h)+'"':'')+'></i>').join("")+'</span>';
-    b.setAttribute("aria-label",d+" "+MONTHS_GEN[view.getMonth()]+": "+hsD.filter(h=>dd[h.k]).length+" z "+hsD.length+(si.shields.has(keyOf(date))?", ochrona serii":""));
+    b.className="day"+(fut?" future":"")+(keyOf(date)===keyOf(sel)?" sel":"")+(summary.full?" full":"")+(si.shields.has(keyOf(date))?" shield":"")+(dd.note?" hasnote":"");
+    b.innerHTML=d+'<span class="dots">'+summary.dots+'</span>';
+    b.setAttribute("aria-label",summary.label+(si.shields.has(keyOf(date))?", ochrona serii":""));
     if(fut)b.disabled=true;else b.onclick=()=>{sel=date;renderHabits();window.scrollTo({top:0,behavior:"smooth"})};
     g.appendChild(b);
   }
@@ -951,7 +982,7 @@ function comparisonDays(past,previous,ongoing){
 function renderSummary(){
   const t=today(),[s,e]=sumRange(sumMode,sumRef),[ps,pe]=sumRange(sumMode,sumShift(sumMode,sumRef,-1));
   const days=eachDay(s,e),past=days.filter(d=>d<=t),pdays=eachDay(ps,pe);
-  const sk=keyOf(s),ek=keyOf(e),hs=habitsAll().filter(h=>(!h.from||h.from<=ek)&&(!h.to||h.to>=sk));
+  const sk=keyOf(s),ek=keyOf(e),hs=habitsIn(sk,ek);
   const [left,right]=comparisonDays(past,pdays,t<=e);
   const tc=sumTotals(past,hs),cmp=left===past?tc:sumTotals(left,hs),tp=sumTotals(right,hs);
   document.querySelectorAll("[data-sum]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.sum===sumMode)));
@@ -990,13 +1021,13 @@ function autoTick(k,secField,sec){
     const total=totalSeconds(dd,h)+Math.round(sec);
     Object.assign(p,timeEntry(h,total,true));
   }
-  patchDay(d,p,true);
+  return patchDay(d,p,true);
 }
-function addListening(sec){autoTick("read","abSec",sec)}
+function addListening(sec){return autoTick("read","abSec",sec)}
 /* Lango time: counts while Lango is on screen and you've done something in it in the last 90 s */
 let langAcc=0,langAct=0;
 function markLangAct(){langAct=Date.now()}
-function flushLang(){if(langAcc<1)return;const s=langAcc;langAcc=0;autoTick("lang","langSec",s);queueSync(5000)}
+function flushLang(){if(langAcc>=1&&autoTick("lang","langSec",langAcc)){langAcc=0;queueSync(5000)}}
 setInterval(()=>{if(current==="lango"&&!document.hidden&&Date.now()-langAct<90000){langAcc+=5;if(langAcc>=30)flushLang()}},5000);
 
 /* ================= Lango ================= */
@@ -1047,7 +1078,7 @@ $("#langoFrame").addEventListener("load",()=>{markLangAct();try{const doc=$("#la
 function langoSummary(){
   const v=get("lango");if(!v)return null;const td=Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);let due=0,mastered=0;
   ["ru","es"].forEach(l=>{const s=v.srs&&v.srs[l];if(s)Object.values(s).forEach(e=>{if(!e)return;if(e.due<=td)due++;if(e.box>=4)mastered++})});
-  let st=0;if(v.streak&&v.streak.date){const t=keyOf(today()),y=keyOf(new Date(Date.now()-86400000));if(v.streak.date===t||v.streak.date===y)st=v.streak.count||0}
+  let st=0;if(v.streak&&v.streak.date){const y=today();y.setDate(y.getDate()-1);if(v.streak.date===keyOf(today())||v.streak.date===keyOf(y))st=v.streak.count||0}
   return{due,mastered,streak:st};
 }
 
@@ -1222,21 +1253,24 @@ async function openBook(id,autoplay,track,pos){
   track=Math.max(0,Math.min(track,b.tracks.length-1));
   const blob=await idb.getBlob(id+":"+track);if(!blob){toast("Brak pliku na tym urządzeniu");return}
   if(objUrl)URL.revokeObjectURL(objUrl);objUrl=URL.createObjectURL(blob);
-  cur={book:b,track};A.src=objUrl;A.playbackRate=speed();
   const startAt=pos||0;
-  A.addEventListener("loadedmetadata",()=>{try{A.currentTime=Math.min(startAt,Math.max(0,(A.duration||startAt)-1))}catch(e){}},{once:true});
+  cur={book:b,track,startAt};A.src=objUrl;A.playbackRate=speed();
+  A.onloadedmetadata=()=>{try{A.currentTime=Math.min(startAt,Math.max(0,(A.duration||startAt)-1))}catch(e){}};
   try{localStorage.setItem("hub_lastBook",id)}catch(e){}
   mediaMeta();renderPlayer();renderAudio();renderStart();
   if(autoplay){A.play().catch(()=>{})}
 }
 function saveProgress(force){
-  if(!cur)return;const now=Date.now();if(!force&&now-lastSave<5000)return;lastSave=now;
-  putQuiet("ab:"+cur.book.id,{name:cur.book.name,track:cur.track,pos:Math.round((A.currentTime||0)*10)/10});
+  if(!cur||A.ended)return;
+  const now=Date.now();
+  if(!force&&now-lastSave<5000)return;
+  const pos=A.readyState===0?cur.startAt:A.currentTime;
+  if(putQuiet("ab:"+cur.book.id,{name:cur.book.name,track:cur.track,pos:Math.round((pos||0)*10)/10}))lastSave=now;
 }
-function flushListen(){if(listenAcc>=1){addListening(listenAcc);listenAcc=0}}
+function flushListen(){if(listenAcc>=1&&addListening(Math.floor(listenAcc)))listenAcc%=1}
 A.addEventListener("timeupdate",()=>{
   const now=performance.now();if(!A.paused&&lastTick&&now-lastTick<3000)listenAcc+=(now-lastTick)/1000;lastTick=now;
-  if(listenAcc>=15){flushListen();renderStartLight()}
+  if(listenAcc>=15){flushListen();renderStart()}
   saveProgress(false);paintPlayerTime();checkSleep();
 });
 A.addEventListener("play",()=>{pauseForAuto("read");lastTick=performance.now();renderPlayer()});
@@ -1364,25 +1398,25 @@ function renderAudio(){
 }
 $("#openConv").hidden=isIOS;
 $("#openConv").onclick=()=>window.open("http://127.0.0.1:8765","_blank");
-$("#tAudio").onclick=()=>{const b=cur?cur.book:BOOKS.find(x=>x.id===localStorage.getItem("hub_lastBook"))||BOOKS[0];
+function lastBook(){return cur?cur.book:BOOKS.find(x=>x.id===localStorage.getItem("hub_lastBook"))||BOOKS[0]}
+$("#tAudio").onclick=()=>{const b=lastBook();
   if(!b){go("audio");return}if(cur&&cur.book.id===b.id){if(A.paused)A.play();else A.pause()}else openBook(b.id,true)};
 
 /* ================= start ================= */
-function renderStartLight(){if(current==="start")renderStart()}
 function renderStart(){
   if(current!=="start")return;
   const t=today(),dd=dayData(t),h=new Date().getHours();
   $("#hello").textContent=h<5?"Dobranoc":h<12?"Dzień dobry":h<18?"Cześć":"Dobry wieczór";
   $("#sDate").textContent=dateLabel(t);
-  const hsT=habitsOn(t),doneN=hsT.filter(x=>dd[x.k]).length;
-  $("#sScore").textContent=doneN+" z "+hsT.length+" zrobione";
-  const remaining=hsT.reduce((s,h)=>s+(dd[h.k]?0:Math.max(0,h.base*60-totalSeconds(dd,h))),0);
+  const {hs:hsT,score,dots,full}=daySummary(t);
+  $("#sScore").textContent=score+" zrobione";
+  const remaining=hsT.reduce((s,h)=>s+(goalMet(dd,h)?0:Math.max(0,h.base*60-totalSeconds(dd,h))),0);
   $("#sRemaining").textContent=remaining?"Do pełnego dnia brakuje "+fmtMin(Math.ceil(remaining/60))+".":"Wszystkie nawyki zrobione.";
-  const si=streakInfo(),sn=si.cur,best=Math.max(si.best,sn),fullToday=allDone(t);
+  const si=streakInfo(),sn=si.cur,best=Math.max(si.best,sn);
   $("#sStreakN").textContent=sn;
   $("#sStreakL").textContent=(sn===1?"pełny dzień":"pełnych dni")+" z rzędu";
-  $("#sSegs").style.gridTemplateColumns="repeat("+Math.max(1,hsT.length)+",1fr)";$("#sSegs").innerHTML=hsT.map(h=>'<i style="'+(dd[h.k]?"background:"+hcol(h):"")+'"></i>').join("");
-  $(".streakcard").classList.toggle("full",fullToday);
+  $("#sSegs").style.gridTemplateColumns="repeat("+Math.max(1,hsT.length)+",1fr)";$("#sSegs").innerHTML=dots;
+  $(".streakcard").classList.toggle("full",full);
   $("#sBest").textContent=best>sn?"rekord: "+best:(sn>1?"to Twój rekord":"");
   const shEl=$("#sShield"),shTxt=si.weekUsed?"Ochrona serii wykorzystana w tym tygodniu":"Ochrona serii dostępna w tym tygodniu";
   shEl.textContent=si.weekUsed||sn>0?"🛡":"";shEl.classList.toggle("used",!!si.weekUsed);shEl.title=shTxt;shEl.setAttribute("aria-label",shTxt);
@@ -1393,20 +1427,26 @@ function renderStart(){
   $("#sBackupAge").textContent=age===null?"jeszcze nie zrobiona":age+" "+plDays(age)+" temu";
   // this week, Monday to Sunday
   const wk=$("#sWeek");wk.innerHTML="";const mon=new Date(t);mon.setDate(t.getDate()-(t.getDay()+6)%7);
-  for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const x=dayData(d),fut=d>t;
-    const e=document.createElement("div");e.className="wd"+(keyOf(d)===keyOf(t)?" today":"")+(fut?" future":"")+(!fut&&allDone(d)?" full":"")+(si.shields.has(keyOf(d))?" shield":"");
-    e.innerHTML='<span class="wl">'+DOW[(d.getDay()+6)%7]+'</span><span class="wn">'+d.getDate()+'</span><span class="dots">'+habitsOn(d).map(h=>'<i'+(x[h.k]?' style="background:'+hcol(h)+'"':'')+'></i>').join("")+'</span>';
-    e.setAttribute("aria-label",d.getDate()+" "+MONTHS_GEN[d.getMonth()]+": "+habitsOn(d).filter(h=>x[h.k]).length+" z "+habitsOn(d).length);wk.appendChild(e)}
+  for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const summary=daySummary(d),fut=d>t;
+    const e=document.createElement("div");e.className="wd"+(keyOf(d)===keyOf(t)?" today":"")+(fut?" future":"")+(!fut&&summary.full?" full":"")+(si.shields.has(keyOf(d))?" shield":"");
+    e.innerHTML='<span class="wl">'+DOW[(d.getDay()+6)%7]+'</span><span class="wn">'+d.getDate()+'</span><span class="dots">'+summary.dots+'</span>';
+    e.setAttribute("aria-label",summary.label);wk.appendChild(e)}
   // time this year per habit: minutes you picked, the base goal for a plain tick, real listening time for audiobooks
-  const yr=t.getFullYear(),ys=yr+"-01-01",ye=yr+"-12-31",hsY=habitsAll().filter(h=>(!h.from||h.from<=ye)&&(!h.to||h.to>=ys)),tot={},days={};
+  const yr=t.getFullYear(),hsY=habitsIn(yr+"-01-01",yr+"-12-31"),tot={},days={};
   hsY.forEach(h=>{tot[h.k]=0;days[h.k]=0});
-  Object.keys(S.kv).forEach(k=>{if(!k.startsWith("h:"+yr))return;const v=S.kv[k].v||{},day=k.slice(2);hsY.forEach(h=>{if((h.from&&day<h.from)||(h.to&&day>h.to))return;tot[h.k]+=minutesOf(v,h);if(v[h.k])days[h.k]++})});
+  for(const [key,entry] of Object.entries(S.kv)){
+    if(!key.startsWith("h:"+yr+"-")||!entry.v)continue;
+    for(const h of habitsOn(new Date(key.slice(2)+"T00:00:00"))){
+      tot[h.k]+=minutesOf(entry.v,h);
+      if(goalMet(entry.v,h))days[h.k]++;
+    }
+  }
   $("#sYearH").textContent="Czas w "+yr;
   $("#sYear").innerHTML=hsY.map(h=>'<button class="ytile" style="--c:'+hcol(h)+'" data-go="habits"><span class="k">'+esc(h.name)+'</span><span class="big">'+(tot[h.k]?fmtMin(tot[h.k]):"0 min")+'</span><span class="sub">'+days[h.k]+' '+plDays(days[h.k])+'</span></button>').join("");
   $("#sYear").querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go("habits"));
   const ls=langoSummary();
   if(ls){$("#tLangoBig").textContent=ls.streak+" "+plDays(ls.streak);$("#tLangoSub").textContent="Do powtórki: "+ls.due+" · opanowane: "+ls.mastered}
-  const b=cur?cur.book:BOOKS.find(x=>x.id===localStorage.getItem("hub_lastBook"))||BOOKS[0];
+  const b=lastBook();
   const tc=$("#tAudioCov"),tu=b&&coverUrl(b);tc.hidden=!tu;if(tu&&tc.src!==tu)tc.src=tu;
   if(b){const pct=bookPct(b);$("#tAudioBig").textContent=b.name;
     $("#tAudioSub").textContent=(cur&&cur.book.id===b.id&&!A.paused?"Gra · dotknij, by zatrzymać":"Dotknij, by słuchać dalej")+" · "+pct+"%"+(dd.abSec>=60?" · dziś "+Math.floor(dd.abSec/60)+" min":"")}
@@ -1431,7 +1471,22 @@ function renderSettings(){
   paintSync();
 }
 /* habit editor: name, base goal, minute buttons, colour; add and remove (from today on) */
-function saveHabits(list){put("habits",list.map(h=>{const o=Object.assign({},h);delete o.auto;return o}))}
+function saveHabits(list){
+  const d=today(),v=dayData(d),patch={},changes={habits:list};
+  // Keep the flag used by widgets in sync with the new goal, without editing past days.
+  for(const old of habitsOn(d)){
+    const h=list.find(x=>x.k===old.k);
+    if(!h||h.base===old.base)continue;
+    const sec=totalSeconds(v,old);
+    // A goal edit must not overwrite a time recorded independently on another device.
+    if(Number.isFinite(v[h.k+"TotalSec"])){
+      const done=goalMet(v,h);
+      if(done!==!!v[h.k])patch[h.k]=done?"done":null;
+    }else if(sec>0||v[h.k])Object.assign(patch,timeEntry(h,sec,!!v[h.k+"Auto"]));
+  }
+  if(Object.keys(patch).length)changes["h:"+keyOf(d)]=patchedDay(d,patch);
+  return commit(changes);
+}
 function rebuildHabits(list){saveHabits(list);if(document.activeElement)document.activeElement.blur();renderAll()}
 function parseOpts(s,base){const a=[...new Set(String(s).split(/[^0-9]+/).map(Number).filter(n=>n>=1&&n<=600))].slice(0,5);return a.length?a:[base]}
 function renderHabitEdit(){
@@ -1445,10 +1500,13 @@ function renderHabitEdit(){
     const setLab=b=>{lab.textContent="cel "+b+" min · w drugim polu przyciski z czasem"+(AUTO[h.k]?" · zalicza się też samo: "+b+" min "+AUTO[h.k]:"")};
     cb.style.background=hcol(h);if(BUILTIN_COL[h.k]){cb.disabled=true;cb.title="Kolor stały"}
     nm.value=h.name;bs.value=h.base;op.value=h.opts.join(", ");setLab(h.base);
-    const upd=f=>saveHabits(habitsAll().map(x=>x.k===h.k?Object.assign({},x,f(x)):x));
+    const upd=f=>{
+      const next=habitsAll().map(x=>x.k===h.k?{...x,...f(x)}:x);
+      if(saveHabits(next))h=next.find(x=>x.k===h.k);
+    };
     cb.onclick=()=>rebuildHabits(habitsAll().map(x=>x.k===h.k?Object.assign({},x,{c:((x.c||0)+1)%6}):x));
     nm.onchange=()=>{const v=nm.value.trim();if(!v){nm.value=h.name;return}upd(()=>({name:v}))};
-    bs.onchange=()=>{const v=Math.round(Number(bs.value));if(!(v>=1&&v<=600)){toast("Cel: od 1 do 600 minut");bs.value=h.base;return}upd(x=>changeGoal(x,v));setLab(v)};
+    bs.onchange=()=>{const v=Math.round(Number(bs.value));if(!(v>=1&&v<=600)){toast("Cel: od 1 do 600 minut");bs.value=h.base;return}upd(x=>changeGoal(x,v));bs.value=h.base;setLab(h.base)};
     op.onchange=()=>{const a=parseOpts(op.value,Number(bs.value)||h.base);op.value=a.join(", ");upd(()=>({opts:a}))};
     del.onclick=()=>{
       if(watch?.k===h.k)return toast("Najpierw zakończ stoper");
@@ -1616,7 +1674,6 @@ $("#updBtn").onclick=async()=>{
 
 /* ================= journal ================= */
 let jYear=today().getFullYear();
-const DOW_SHORT=["nd","pon","wt","śr","czw","pt","sob"];
 const norm=x=>String(x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l");
 function noteEntries(){
   return Object.keys(S.kv).filter(k=>k.startsWith("h:")&&S.kv[k].v&&S.kv[k].v.note&&String(S.kv[k].v.note).trim())
@@ -1624,7 +1681,7 @@ function noteEntries(){
 }
 function highlight(txt,q){ // escaped text with matches marked
   if(!q)return esc(txt);
-  const n=norm(txt),nq=norm(q);let out="",i=0,j;
+  const n=norm(txt),nq=norm(q);if(!nq)return esc(txt);let out="",i=0,j;
   while((j=n.indexOf(nq,i))>=0){out+=esc(txt.slice(i,j))+"<mark>"+esc(txt.slice(j,j+nq.length))+"</mark>";i=j+nq.length}
   return out+esc(txt.slice(i));
 }
@@ -1647,7 +1704,7 @@ function renderJournal(){
     if(m!==mk){mk=m;sec=document.createElement("section");sec.className="jmonth";
       const h=document.createElement("h2");h.textContent=MONTHS[e.date.getMonth()]+" "+e.date.getFullYear();sec.appendChild(h);box.appendChild(sec)}
     const b=document.createElement("button");b.className="jentry";
-    b.innerHTML='<span class="jd"><b>'+e.date.getDate()+'</b>'+DOW_SHORT[e.date.getDay()]+'</span><span class="jt">'+highlight(String(e.v.note),q)+'</span><span class="dots">'+habitsOn(e.date).map(h=>'<i'+(e.v[h.k]?' style="background:'+hcol(h)+'"':'')+'></i>').join("")+'</span>';
+    b.innerHTML='<span class="jd"><b>'+e.date.getDate()+'</b>'+DOW[(e.date.getDay()+6)%7]+'</span><span class="jt">'+highlight(String(e.v.note),q)+'</span><span class="dots">'+daySummary(e.date).dots+'</span>';
     b.onclick=()=>{if(e.key===keyOf(today())){go("start");return}
       sel=new Date(e.date);view=new Date(sel.getFullYear(),sel.getMonth(),1);go("habits")};
     sec.appendChild(b);
@@ -1807,6 +1864,7 @@ document.querySelectorAll("[data-jmode]").forEach(b=>b.onclick=()=>{jMode=b.data
 let current="start";
 const VIEWS=["start","habits","lango","journal","audio","settings"];
 function go(v,dir){
+  flushNote();
   if(!VIEWS.includes(v))v="start";current=v;
   VIEWS.forEach(x=>$("#v-"+x).hidden=x!==v);
   document.querySelectorAll("[data-v]").forEach(b=>{if(b.dataset.v===v)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
@@ -1816,7 +1874,7 @@ function go(v,dir){
     langoLoaded=true;
     Promise.race([sync(),new Promise(r=>setTimeout(r,2500))]).then(()=>{applyLangoToFrame();langoRaw=readLS();frameReady=true;$("#langoFrame").src="lango.html"});
   }
-  if(v!=="lango")flushLang();
+  if(v!=="lango"&&langoLoaded){flushLang();checkLango()}
   if(v!=="lango"&&langoStale)reloadLango();
   try{sessionStorage.setItem("hub_view",v)}catch(e){}
   renderAll();window.scrollTo(0,0);
@@ -1850,6 +1908,24 @@ function setHH(){document.documentElement.style.setProperty("--hh",$("#top").get
 window.addEventListener("resize",setHH);
 window.addEventListener("resize",()=>{if(current==="habits")renderSummary()});
 
+let visibleDay=today();
+function refreshDate(now=today()){
+  if(+visibleDay===+now)return false;
+  flushNote();
+  if(+sel===+visibleDay){
+    sel=now;
+    view=new Date(now.getFullYear(),now.getMonth(),1);
+  }
+  if(+sumRef===+visibleDay)sumRef=now;
+  if(jYear===visibleDay.getFullYear())jYear=now.getFullYear();
+  visibleDay=now;
+  return true;
+}
+function flushPending(){
+  flushNote();flushListen();flushLang();saveProgress(true);
+  if(langoLoaded)checkLango();
+}
+
 /* ================= boot ================= */
 (function boot(){
   // first run: pick up Lango progress already in this browser
@@ -1861,10 +1937,14 @@ window.addEventListener("resize",()=>{if(current==="habits")renderSummary()});
   let v="start";try{v=sessionStorage.getItem("hub_view")||"start"}catch(e){}
   go(v);loadBooks();queueCover(loadCovers).then(renderAll);loadWeekly();
   sync();
-  setInterval(()=>{if(!document.hidden)sync()},60000);
+  setInterval(()=>{if(!document.hidden){if(refreshDate())renderAll();sync()}},60000);
   window.addEventListener("online",()=>sync());
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden){sel=keyOf(sel)===keyOf(today())?today():sel;renderAll();sync()}else{flushListen();flushLang();saveProgress(true);sync()}});
-  window.addEventListener("pagehide",()=>{flushListen();flushLang();saveProgress(true)});
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden)flushPending();
+    else{refreshDate();renderAll()}
+    sync();
+  });
+  window.addEventListener("pagehide",flushPending);
   if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
 </script>
