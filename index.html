@@ -231,6 +231,7 @@ h2 .sc{font-family:var(--f-mono);letter-spacing:0;text-transform:none;color:var(
 .book.cur{border-color:var(--audio)}
 .status{font-size:12.5px;color:var(--muted)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:50;max-width:calc(100vw - 32px);box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.toast button{background:transparent;border:0;color:inherit;text-decoration:underline;font:inherit;font-weight:700;padding:8px;margin:-5px 0 -5px 6px;cursor:pointer}
 /* streak protection */
 .day.shield,.wd.shield{background:color-mix(in srgb,var(--ok) 14%,transparent)}
 .day.shield::before{content:"🛡";position:absolute;top:1px;right:3px;font-size:9px}
@@ -463,11 +464,11 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
 </main>
 
 <audio id="player" preload="auto"></audio>
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
 
 <script>
 "use strict";
-const APP_VERSION="1.13.0";
+const APP_VERSION="1.14.0";
 const $=s=>document.querySelector(s);
 const BASE_HABITS=[
   {k:"read",name:"Czytanie",base:20,opts:[20,30,40]},
@@ -488,7 +489,16 @@ const plDays=n=>n===1?"dzień":"dni";
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 function stable(v){if(v===null||typeof v!=="object")return JSON.stringify(v);if(Array.isArray(v))return "["+v.map(stable).join(",")+"]";return "{"+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+":"+stable(v[k])).join(",")+"}"}
-let toastT;function toast(t){const e=$("#toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,3200)}
+let toastT;
+function toast(text,undo){
+  const el=$("#toast");el.textContent=text;el.hidden=false;clearTimeout(toastT);
+  if(undo){
+    const btn=document.createElement("button");btn.textContent="Cofnij";
+    btn.onclick=()=>{clearTimeout(toastT);el.hidden=true;el.textContent="";undo()};
+    el.appendChild(btn);
+  }
+  toastT=setTimeout(()=>{el.hidden=true;el.textContent=""},undo?8000:3200);
+}
 
 /* ================= local store =================
    kv: key -> {v: value, t: changed-at ms, d: 1 if not yet sent}
@@ -496,10 +506,10 @@ let toastT;function toast(t){const e=$("#toast");e.textContent=t;e.hidden=false;
 const LSK="hub_v1";
 let S={kv:{},cursor:null,session:null,cfg:{},langoScore:null,lastSync:0};
 try{const v=JSON.parse(localStorage.getItem(LSK)||"null");if(v)S=Object.assign(S,v)}catch(e){}
-function saveLocal(){try{localStorage.setItem(LSK,JSON.stringify(S))}catch(e){toast("Brak miejsca w pamięci przeglądarki")}}
+function saveLocal(){try{localStorage.setItem(LSK,JSON.stringify(S));return true}catch(e){toast("Brak miejsca w pamięci przeglądarki");return false}}
 function get(k){const e=S.kv[k];return e?e.v:undefined}
-function putQuiet(k,v){S.kv[k]={v:v,t:Date.now(),d:1};saveLocal();paintSync()}
-function put(k,v){putQuiet(k,v);queueSync(2000)}
+function putQuiet(k,v){S.kv[k]={v:v,t:Date.now(),d:1};const saved=saveLocal();paintSync();return saved}
+function put(k,v){const saved=putQuiet(k,v);queueSync(2000);return saved}
 
 /* ================= sync (Supabase REST, no library) ================= */
 function cfg(){const c=window.HUB_CONFIG||{};return{url:String(S.cfg.url||c.supabaseUrl||"").trim().replace(/\/+$/,""),key:String(S.cfg.key||c.supabaseKey||"").trim()}}
@@ -534,16 +544,19 @@ async function sync(){
   if(syncing){syncAgain=true;return}
   syncing=true;syncState="busy";paintSync();
   try{
+    await coverQueue;
     for(let round=0;round<3;round++){
-      await pull();await push(); // pull first: local edits get merged with the other device before sending
+      const failed=await pull();
+      await push(failed);
+      if(failed.size)throw new Error("Nie zapisano okładek ("+failed.size+"). Ponowię próbę przy następnej synchronizacji.");
       if(!Object.values(S.kv).some(e=>e.d))break;
     }
     S.lastSync=Date.now();saveLocal();syncState="ok";syncErr="";
   }catch(e){console.warn(e);syncState=S.session?"err":"idle";syncErr=String(e.message||e)}
   finally{syncing=false;paintSync();if(syncAgain){syncAgain=false;queueSync(500)}}
 }
-async function push(){
-  const dirty=Object.entries(S.kv).filter(([k,e])=>e.d&&!(k.startsWith("bcov:")&&e.v===1&&!coverData(k.slice(5))));
+async function push(failed){
+  const dirty=Object.entries(S.kv).filter(([k,e])=>e.d&&!failed.has(k)&&!(k.startsWith("bcov:")&&e.v===1&&!coverData(k.slice(5))));
   for(let i=0;i<dirty.length;i+=200){
     const part=dirty.slice(i,i+200);
     await rest("hub_kv?on_conflict=user_id,key",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
@@ -554,6 +567,7 @@ async function push(){
 }
 function minus5s(ts){const ms=Date.parse(String(ts).replace(/(\.\d{3})\d+/,"$1"));return isNaN(ms)?ts:new Date(ms-5000).toISOString()}
 async function pull(){
+  const failed=new Set();
   let got=0,lango=false,cursor=S.cursor?minus5s(S.cursor):null;
   for(let page=0;page<100;page++){
     let q="hub_kv?select=key,value,updated_at,server_at&order=server_at.asc&limit=500";
@@ -574,17 +588,16 @@ async function pull(){
         if(stable(m)===stable(mergeDay({v:r.value,t:ut},{v:r.value,t:ut})))S.kv[r.key]={v:r.value,t:ut,d:0};
         else S.kv[r.key]={v:m,t:Math.max(Date.now(),ut+1,loc.t),d:1};
       }else if(r.key.startsWith("bcov:")){
-        if(!loc||ut>loc.t){storeCover(r.key.slice(5),typeof r.value==="string"?r.value:null);S.kv[r.key]={v:typeof r.value==="string"?1:null,t:ut,d:0}}
-        else if(ut===loc.t)loc.d=0;
+        try{await receiveCover(r.key,r.value,ut,false)}catch(err){failed.add(r.key)}
       }else if(!loc||ut>loc.t){S.kv[r.key]={v:r.value,t:ut,d:0}}
       else if(ut===loc.t){loc.d=0}
-      if(!S.cursor||r.server_at>S.cursor)S.cursor=r.server_at;
+      if(!failed.size&&(!S.cursor||r.server_at>S.cursor))S.cursor=r.server_at;
       cursor=r.server_at;got++;
     }
     if(rows.length<500)break;
   }
   if(got){saveLocal();if(lango)applyLangoToFrame();renderAll()}
-  return got;
+  return failed;
 }
 function paintSync(){
   const dot=$("#syncDot"),pend=Object.values(S.kv).filter(e=>e.d).length;
@@ -630,9 +643,31 @@ function streak(test){let d=today(),n=0;if(!test(d))d.setDate(d.getDate()-1);whi
    so past days keep the habits they had */
 function habitsAll(){const v=get("habits");const l=Array.isArray(v)&&v.length?v:BASE_HABITS;return l.map(h=>Object.assign({},h,{auto:AUTO[h.k]}))}
 function isOn(h,d){const k=keyOf(d);return (!h.from||k>=h.from)&&(!h.to||k<=h.to)}
-function habitsOn(d){return habitsAll().filter(h=>isOn(h,d))}
+// Preserve the pre-1.14 estimate for legacy ticks which had no minute field.
+function goalOn(h,d){
+  if(!h.goals)return h.base;
+  const day=keyOf(d);
+  let best="",goal=h.initialBase||h.base;
+  for(const k in h.goals)if(k<=day&&k>best){best=k;goal=h.goals[k]}
+  return goal;
+}
+function changeGoal(h,base){
+  if(base===h.base)return h;
+  return {...h,base,initialBase:h.initialBase||h.base,goals:{...h.goals,[keyOf(today())]:base}};
+}
+function habitsOn(d){return habitsAll().filter(h=>isOn(h,d)).map(h=>h.goals?{...h,base:goalOn(h,d)}:h)}
 function hcol(h){return BUILTIN_COL[h.k]||"var(--h"+((h.c||0)%6)+")"}
-function minutesOf(v,h){if(!v[h.k])return 0;let m=v[h.k+"Min"]||h.base;if(h.k==="read"&&v.abSec)m=Math.max(m,v.abSec/60);if(h.k==="lang"&&v.langSec)m=Math.max(m,v.langSec/60);return m}
+function minutesOf(v,h){
+  const k=h.k,manual=v[k+"Min"]||0;
+  const tracked=(k==="read"?v.abSec:k==="lang"?v.langSec:0)||0;
+  if(!v[k+"Auto"]&&manual)return manual;
+  if(!v[k])return tracked/60;
+  return Math.max(manual||h.initialBase||h.base,tracked/60);
+}
+function manualEntry(h,minutes){
+  const k=h.k;
+  return {[k]:minutes>=h.base?"done":null,[k+"Min"]:minutes||null,[k+"Auto"]:null};
+}
 const fmtMin=m=>m<60?Math.round(m)+" min":(m<600?(Math.round(m/6)/10).toString().replace(".",","):Math.round(m/60))+" h";
 const allDone=d=>{const hs=habitsOn(d);return hs.length>0&&hs.every(h=>isDone(d,h.k))};
 function weekKey(d){const m=new Date(d);m.setDate(d.getDate()-(d.getDay()+6)%7);return keyOf(m)}
@@ -656,7 +691,8 @@ const checkSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 function habitSub(h,dd){
   const st=dd[h.k]||"",mins=dd[h.k+"Min"]||0,set=settings();
   if(st&&dd[h.k+"Auto"])return "Automatycznie "+h.auto+(mins?" · "+mins+" min":"");
-  if(st)return "Zrobione · "+(mins||h.base)+" min"; // old "minimum" entries count as the base goal
+  if(st)return "Zrobione · "+Math.round(minutesOf(dd,h))+" min";
+  if(mins)return mins+" / "+h.base+" min";
   const prog=h.k==="read"?dd.abSec:h.k==="lang"?dd.langSec:0;
   if(prog>=60)return (h.k==="read"?"Z audiobooka: ":"Z Lango: ")+Math.floor(prog/60)+" / "+h.base+" min";
   if(h.k==="read"&&set.book)return set.book+" · "+h.base+" min";
@@ -671,16 +707,16 @@ function habitEl(h,d,withExtra){
   el.innerHTML='<button class="check" aria-label="'+h.name+': oznacz jako zrobione" aria-pressed="'+(!!st)+'">'+checkSvg+'</button>'+
     '<div class="hname">'+esc(h.name)+'</div><div class="streak">'+sk+' '+plDays(sk)+'<small>seria</small></div><div class="hsub"></div><div class="hextra"></div>';
   el.querySelector(".hsub").textContent=habitSub(h,dd);
-  el.querySelector(".check").onclick=()=>setDay(d,{[h.k]:st?null:"done",[h.k+"Min"]:st?null:(dd[h.k+"Auto"]?null:(mins||null)),[h.k+"Auto"]:null});
+  el.querySelector(".check").onclick=()=>setDay(d,manualEntry(h,st?0:h.base));
   if(withExtra){
     const ex=el.querySelector(".hextra");
     h.opts.forEach(m=>{const b=document.createElement("button");b.className="chip";b.textContent=m+" min";
-      const on=!!st&&mins===m&&!dd[h.k+"Auto"];b.setAttribute("aria-pressed",String(on));
-      b.onclick=()=>setDay(d,on?{[h.k]:null,[h.k+"Min"]:null,[h.k+"Auto"]:null}:{[h.k]:"done",[h.k+"Min"]:m,[h.k+"Auto"]:null});ex.appendChild(b)});
+      const on=mins===m&&!dd[h.k+"Auto"];b.setAttribute("aria-pressed",String(on));
+      b.onclick=()=>setDay(d,manualEntry(h,on?0:m));ex.appendChild(b)});
     // a custom time that isn't one of the buttons shows as its own pressed button
-    const custom=!!st&&mins&&!h.opts.includes(mins)&&!dd[h.k+"Auto"];
+    const custom=mins&&!h.opts.includes(mins)&&!dd[h.k+"Auto"];
     if(custom){const c=document.createElement("button");c.className="chip";c.textContent=mins+" min";c.setAttribute("aria-pressed","true");
-      c.onclick=()=>setDay(d,{[h.k]:null,[h.k+"Min"]:null,[h.k+"Auto"]:null});ex.appendChild(c)}
+      c.onclick=()=>setDay(d,manualEntry(h,0));ex.appendChild(c)}
     const ob=document.createElement("button");ob.className="chip ghost";ob.textContent="Inne";ob.setAttribute("aria-expanded",String(otherOpen===h.k));
     ob.onclick=()=>{otherOpen=otherOpen===h.k?null:h.k;renderHabits();const i=document.querySelector('.other input');if(i)i.focus()};ex.appendChild(ob);
     if(otherOpen===h.k){
@@ -689,21 +725,32 @@ function habitEl(h,d,withExtra){
       f.querySelector("input").value=custom?mins:"";
       f.onsubmit=e=>{e.preventDefault();const v=Math.round(Number(f.querySelector("input").value));
         if(!(v>=1&&v<=600)){toast("Wpisz od 1 do 600 minut");return}
-        otherOpen=null;setDay(d,{[h.k]:"done",[h.k+"Min"]:v,[h.k+"Auto"]:null})};
+        otherOpen=null;setDay(d,manualEntry(h,v))};
       ex.appendChild(f);
     }
   }
   return el;
 }
 function dateLabel(d){return DOW_FULL[d.getDay()]+", "+d.getDate()+" "+MONTHS_GEN[d.getMonth()]+" "+d.getFullYear()}
+function saveSentence(d,txt){
+  const old=dayData(d).note;
+  patchDay(d,{note:txt.trim()?txt:null});
+  if(old&&!txt.trim()){
+    const stamp=dayData(d)._t.note;
+    toast("Usunięto zdanie dnia",()=>{
+      if(dayData(d)._t?.note!==stamp)return toast("Wpis został już zmieniony");
+      patchDay(d,{note:old});renderAll();
+    });
+  }
+}
 const noteEl=$("#note");let noteTimer;
 noteEl.addEventListener("input",()=>{
   const d=new Date(sel),txt=noteEl.value;clearTimeout(noteTimer);
-  noteTimer=setTimeout(()=>{patchDay(d,{note:txt.trim()?txt:null});renderMonth()},700);
+  noteTimer=setTimeout(()=>{saveSentence(d,txt);renderMonth()},700);
 });
 const sNoteEl=$("#sNote");let sNoteTimer;
 sNoteEl.addEventListener("input",()=>{const d=today(),txt=sNoteEl.value;clearTimeout(sNoteTimer);
-  sNoteTimer=setTimeout(()=>patchDay(d,{note:txt.trim()?txt:null}),700)});
+  sNoteTimer=setTimeout(()=>saveSentence(d,txt),700)});
 function renderHabits(){
   const t=today(),isToday=keyOf(sel)===keyOf(t),dd=dayData(sel);
   $("#hDate").textContent=dateLabel(sel);
@@ -722,8 +769,8 @@ function renderLegend(){
   $("#legend").innerHTML=hs.map(h=>'<span><i style="background:'+hcol(h)+'"></i>'+esc(h.name.toLowerCase())+'</span>').join("")+'<span><i class="nmark"></i>wpis w dzienniku</span>';
   const on=habitsOn(today()),rd=on.find(h=>h.k==="read"),lg=on.find(h=>h.k==="lang");
   const auto=[lg&&(lg.base+" min nauki w Lango zalicza „"+lg.name+"”"),rd&&(rd.base+" min słuchania audiobooka zalicza „"+rd.name+"”")].filter(Boolean);
-  $("#ruleText").innerHTML='<p><b>Cel bazowy:</b> '+on.map(h=>esc(h.name)+" "+h.base+" min").join(", ")+'. Kółko zalicza cel bazowy, przyciski i „Inne” zapisują inny czas.</p>'+
-    (auto.length?'<p><b>Automatycznie:</b> '+esc(auto.join(", a "))+'. Ręczne kliknięcie zawsze wygrywa.</p>':'')+
+  $("#ruleText").innerHTML='<p><b>Cel bazowy:</b> '+on.map(h=>esc(h.name)+" "+h.base+" min").join(", ")+'. Kółko zapisuje cel z danego dnia. Przyciski i „Inne” zapisują wybrany czas. Czas poniżej celu zwiększa statystyki, ale nie zalicza nawyku.</p>'+
+    (auto.length?'<p><b>Automatycznie:</b> '+esc(auto.join(", a "))+'. Ręcznie wybrany czas zastępuje pomiar.</p>':'')+
     '<p><b>Ochrona serii 🛡:</b> jeden opuszczony dzień w tygodniu (pon–nd) nie przerywa serii pełnych dni. Taki dzień nie dolicza się do serii. Nawyki zmienisz w ⚙ Ustawieniach.</p>';
 }
 function monthDays(v){const t=today();const elapsed=v>t?0:(v.getFullYear()===t.getFullYear()&&v.getMonth()===t.getMonth()?t.getDate():new Date(v.getFullYear(),v.getMonth()+1,0).getDate());const a=[];for(let i=1;i<=elapsed;i++)a.push(new Date(v.getFullYear(),v.getMonth(),i));return a}
@@ -759,19 +806,26 @@ function sumRange(mode,ref){if(mode==="week"){const s=new Date(ref);s.setDate(re
 function sumShift(mode,ref,n){const r=new Date(ref);if(mode==="week")r.setDate(r.getDate()+7*n);else{r.setDate(1);r.setMonth(r.getMonth()+n)}return r}
 function eachDay(s,e){const a=[],d=new Date(s);while(d<=e){a.push(new Date(d));d.setDate(d.getDate()+1)}return a}
 function sumTotals(days,hs){const o={};hs.forEach(h=>o[h.k]=0);days.forEach(d=>{const v=dayData(d);hs.forEach(h=>{if(isOn(h,d))o[h.k]+=minutesOf(v,h)})});return o}
+function comparisonDays(past,previous,ongoing){
+  if(!ongoing||past.length===previous.length)return [past,previous];
+  const count=Math.min(past.length,previous.length);
+  return [count===past.length?past:past.slice(0,count),previous.slice(0,count)];
+}
 function renderSummary(){
   const t=today(),[s,e]=sumRange(sumMode,sumRef),[ps,pe]=sumRange(sumMode,sumShift(sumMode,sumRef,-1));
   const days=eachDay(s,e),past=days.filter(d=>d<=t),pdays=eachDay(ps,pe);
   const sk=keyOf(s),ek=keyOf(e),hs=habitsAll().filter(h=>(!h.from||h.from<=ek)&&(!h.to||h.to>=sk));
-  const tc=sumTotals(past,hs),tp=sumTotals(pdays,hs);
+  const [left,right]=comparisonDays(past,pdays,t<=e);
+  const tc=sumTotals(past,hs),cmp=left===past?tc:sumTotals(left,hs),tp=sumTotals(right,hs);
   document.querySelectorAll("[data-sum]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.sum===sumMode)));
   $("#sumNext").disabled=e>=t;
   $("#sumRange").textContent=sumMode==="week"?s.getDate()+" "+MONTHS_GEN[s.getMonth()]+" – "+e.getDate()+" "+MONTHS_GEN[e.getMonth()]+" "+e.getFullYear():MONTHS[s.getMonth()]+" "+s.getFullYear();
-  $("#sumBars").innerHTML=hs.map(h=>{const c=tc[h.k],p=tp[h.k],dl=Math.round(c-p),goal=h.base*days.filter(d=>isOn(h,d)).length;
+  $("#sumBars").innerHTML=hs.map(h=>{const c=tc[h.k],p=tp[h.k],dl=Math.round(cmp[h.k]-p),goal=days.reduce((n,d)=>n+(isOn(h,d)?goalOn(h,d):0),0);
     return '<div class="mb" style="--c:'+hcol(h)+'" title="Cel w tym okresie: '+fmtMin(goal)+'"><span class="ml">'+esc(h.name)+'<b>'+fmtMin(c)+'</b></span><span class="bar"><span style="width:'+(goal?Math.min(100,Math.round(c/goal*100)):0)+'%"></span></span>'+
-      '<span class="dl'+(dl>0?" up":"")+'" style="margin:0">'+(dl>0?"+":dl<0?"−":"±")+fmtMin(Math.abs(dl))+' vs poprzedni</span></div>'}).join("");
-  const full=past.filter(allDone).length,pfull=pdays.filter(allDone).length;
-  $("#sumFull").textContent="Pełne dni: "+full+" z "+past.length+" · poprzednio "+pfull+" z "+pdays.length;
+      '<span class="dl'+(dl>0?" up":"")+'" style="margin:0">'+(dl>0?"+":dl<0?"−":"±")+fmtMin(Math.abs(dl))+(sumMode==="week"?" względem poprzedniego tygodnia":" względem poprzedniego miesiąca")+'</span></div>'}).join("");
+  const full=left.filter(allDone).length,pfull=right.filter(allDone).length;
+  $("#sumFull").textContent="Pełne dni: "+full+" z "+left.length+" · poprzednio "+pfull+" z "+right.length+
+    (t<=e?" · Porównujemy początek obu okresów ("+left.length+" "+plDays(left.length)+").":"");
   // chart: one stacked bar per day, minutes per habit
   const W=Math.max(280,Math.round($("#sumChart").clientWidth||560)),H=180,L=30,R=2,T=8,B=22,pw=W-L-R,ph=H-T-B,n=days.length,cw=pw/n,bw=Math.max(3,Math.min(30,cw*.62));
   const vals=days.map(d=>{const v=dayData(d);return hs.map(h=>isOn(h,d)?minutesOf(v,h):0)});
@@ -795,7 +849,7 @@ let setT;["sBook","sLang"].forEach(id=>$("#"+id).addEventListener("input",()=>{c
 /* auto-ticks: the habit's base goal, counted in minutes of real time */
 function autoTick(k,secField,sec){
   if(sec<=0)return;const d=today(),dd=dayData(d),h=habitsOn(d).find(x=>x.k===k),p={[secField]:Math.round((dd[secField]||0)+sec)};
-  if(h&&p[secField]>=h.base*60&&(!dd[k]||dd[k+"Auto"])){p[k]="done";p[k+"Auto"]=1;p[k+"Min"]=Math.floor(p[secField]/60)}
+  if(h&&p[secField]>=h.base*60&&(dd[k+"Auto"]||(!dd[k]&&!dd[k+"Min"]))){p[k]="done";p[k+"Auto"]=1;p[k+"Min"]=Math.floor(p[secField]/60)}
   patchDay(d,p,true);
 }
 function addListening(sec){autoTick("read","abSec",sec)}
@@ -870,15 +924,62 @@ const idb=(()=>{let p;
 /* covers live in IndexedDB ("cover:<id>") and in memory, not in the 5 MB localStorage.
    kv "bcov:<id>" only marks a cover (1, or null when removed); push/pull carry the picture itself to Supabase */
 const COVERS={};
-function coverData(id){return COVERS[id]||null}
-function storeCover(id,url){if(url)COVERS[id]=url;else delete COVERS[id];
-  return (url?idb.putBlob("cover:"+id,url):idb.delBlob("cover:"+id)).catch(e=>console.warn("cover",e))}
-function setCover(id,url){storeCover(id,url);put("bcov:"+id,url?1:null)}
+let coverQueue=Promise.resolve();
+// Serialize storage and metadata changes, including the startup migration.
+function queueCover(task){
+  const result=coverQueue.then(task);
+  coverQueue=result.catch(err=>console.warn("Okładka",err));
+  return result;
+}
+function coverData(id){
+  const v=get("bcov:"+id);
+  return typeof v==="string"?v:v===1?COVERS[id]||null:null;
+}
+async function storeCover(id,url){
+  if(url){await idb.putBlob("cover:"+id,url);COVERS[id]=url}
+  else{await idb.delBlob("cover:"+id);delete COVERS[id]}
+}
+async function setCover(id,url){
+  try{
+    return await queueCover(async()=>{
+      await storeCover(id,url);
+      return put("bcov:"+id,url?1:null);
+    });
+  }catch(e){toast("Nie udało się zmienić okładki. Sprawdź wolne miejsce.");return false}
+}
+function receiveCover(key,value,time,fromBackup){
+  return queueCover(async()=>{
+    const id=key.slice(5),loc=S.kv[key];
+    if(loc&&time<loc.t)return false;
+    if(loc&&time===loc.t&&!(loc.v===1&&!coverData(id)&&typeof value==="string")){
+      if(!fromBackup)loc.d=0;
+      return false;
+    }
+    if(value!=null&&(typeof value!=="string"||!value))throw new Error("Brak obrazu okładki");
+    await storeCover(id,value);
+    S.kv[key]={v:value?1:null,t:time,d:fromBackup?1:0};
+    return true;
+  });
+}
 async function loadCovers(){
-  try{const r=IDBKeyRange.bound("cover:","cover:￿"),ks=await idb.keys(r),vs=await idb.vals(r);ks.forEach((k,i)=>{if(typeof vs[i]==="string")COVERS[k.slice(6)]=vs[i]})}catch(e){console.warn(e)}
-  let moved=false; // covers saved by 1.12 sat inside localStorage: move them out
-  for(const k of Object.keys(S.kv)){const e=S.kv[k];if(k.startsWith("bcov:")&&typeof e.v==="string"){await storeCover(k.slice(5),e.v);e.v=1;moved=true}}
-  if(moved)saveLocal();renderAll();
+  let moved=false,failed=0;
+  for(const [key,entry] of Object.entries(S.kv)){
+    if(!key.startsWith("bcov:")||!entry.v)continue;
+    const id=key.slice(5);
+    try{
+      if(typeof entry.v==="string"){
+        await storeCover(id,entry.v);
+        entry.v=1;
+        moved=true;
+      }else{
+        const image=await idb.getBlob("cover:"+id);
+        if(typeof image==="string"&&image)COVERS[id]=image;
+        else{S.cursor=null;failed++} // allow a same-version server copy to repair missing data
+      }
+    }catch(err){console.warn("Okładka",err);failed++}
+  }
+  if(moved)saveLocal();
+  if(failed)toast("Nie wszystkie okładki są dostępne. Sprawdź pamięć i synchronizację.");
 }
 let BOOKS=[];const A=$("#player");let cur=null; // {book,track}
 function hash(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h.toString(36)}
@@ -1073,7 +1174,7 @@ function renderMarks(){
     inp.value=m.note||"";inp.dataset.id=m.id;
     jump.onclick=()=>{if(cur.track===m.track){A.currentTime=m.pos;saveProgress(true);if(A.paused)A.play().catch(()=>{})}else openBook(id,true,m.track,m.pos)};
     let tm;inp.addEventListener("input",()=>{clearTimeout(tm);tm=setTimeout(()=>saveMarks(id,marksOf(id).map(x=>x.id===m.id?Object.assign({},x,{note:inp.value.trim()}):x)),600)});
-    del.onclick=()=>{if(inp.value.trim()&&!confirm("Usunąć tę zakładkę z notatką?"))return;saveMarks(id,marksOf(id).filter(x=>x.id!==m.id));del.blur();renderMarks()};
+    del.onclick=()=>{if(inp.value.trim()&&!confirm("Usunąć tę zakładkę z notatką?"))return;clearTimeout(tm);delBookNote({audio:true,id},m.id,inp.value.trim());del.blur();renderMarks()};
     box.appendChild(r);
   });
 }
@@ -1157,7 +1258,7 @@ function renderStart(){
   // time this year per habit: minutes you picked, the base goal for a plain tick, real listening time for audiobooks
   const yr=t.getFullYear(),ys=yr+"-01-01",ye=yr+"-12-31",hsY=habitsAll().filter(h=>(!h.from||h.from<=ye)&&(!h.to||h.to>=ys)),tot={},days={};
   hsY.forEach(h=>{tot[h.k]=0;days[h.k]=0});
-  Object.keys(S.kv).forEach(k=>{if(!k.startsWith("h:"+yr))return;const v=S.kv[k].v||{};hsY.forEach(h=>{if(!v[h.k])return;tot[h.k]+=minutesOf(v,h);days[h.k]++})});
+  Object.keys(S.kv).forEach(k=>{if(!k.startsWith("h:"+yr))return;const v=S.kv[k].v||{},day=k.slice(2);hsY.forEach(h=>{if((h.from&&day<h.from)||(h.to&&day>h.to))return;tot[h.k]+=minutesOf(v,h);if(v[h.k])days[h.k]++})});
   $("#sYearH").textContent="Czas w "+yr;
   $("#sYear").innerHTML=hsY.map(h=>'<button class="ytile" style="--c:'+hcol(h)+'" data-go="habits"><span class="k">'+esc(h.name)+'</span><span class="big">'+(tot[h.k]?fmtMin(tot[h.k]):"0 min")+'</span><span class="sub">'+days[h.k]+' '+plDays(days[h.k])+'</span></button>').join("");
   $("#sYear").querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go("habits"));
@@ -1205,7 +1306,7 @@ function renderHabitEdit(){
     const upd=f=>saveHabits(habitsAll().map(x=>x.k===h.k?Object.assign({},x,f(x)):x));
     cb.onclick=()=>rebuildHabits(habitsAll().map(x=>x.k===h.k?Object.assign({},x,{c:((x.c||0)+1)%6}):x));
     nm.onchange=()=>{const v=nm.value.trim();if(!v){nm.value=h.name;return}upd(()=>({name:v}))};
-    bs.onchange=()=>{const v=Math.round(Number(bs.value));if(!(v>=1&&v<=600)){toast("Cel: od 1 do 600 minut");bs.value=h.base;return}upd(()=>({base:v}));setLab(v)};
+    bs.onchange=()=>{const v=Math.round(Number(bs.value));if(!(v>=1&&v<=600)){toast("Cel: od 1 do 600 minut");bs.value=h.base;return}upd(x=>changeGoal(x,v));setLab(v)};
     op.onchange=()=>{const a=parseOpts(op.value,Number(bs.value)||h.base);op.value=a.join(", ");upd(()=>({opts:a}))};
     del.onclick=()=>{
       if(on.length<=1){toast("Zostaw przynajmniej jeden nawyk");return}
@@ -1235,28 +1336,35 @@ $("#loginBtn").onclick=async()=>{
 async function login(email,pw){await authCall("password",{email:email,password:pw})}
 $("#logoutBtn").onclick=()=>{if(!confirm("Wylogować? Dane zostaną na tym urządzeniu, ale przestaną się synchronizować."))return;S.session=null;saveLocal();renderSettings()};
 $("#syncNow").onclick=()=>sync();
-function exportBackup(){
+async function exportBackup(){
+  await coverQueue;
+  const missing=Object.keys(S.kv).filter(k=>k.startsWith("bcov:")&&get(k)&&!coverData(k.slice(5)));
+  if(missing.length&&!confirm("Brakuje okładek ("+missing.length+"). Zapisać niepełną kopię bez nich?"))return;
   const kv={};Object.entries(S.kv).forEach(([k,e])=>kv[k]={v:k.startsWith("bcov:")&&e.v?(coverData(k.slice(5))||e.v):e.v,t:e.t});
+  for(const k of missing)delete kv[k];
   const blob=new Blob([JSON.stringify({app:"hub",v:1,exported:new Date().toISOString(),kv},null,1)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="hub-kopia-"+keyOf(today())+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-  put("backup",{at:Date.now()});renderAll(); // synced, so a backup made on the Mac also clears the reminder on the iPhone
+  if(!missing.length)put("backup",{at:Date.now()});
+  renderAll(); // synced, so a backup made on the Mac also clears the reminder on the iPhone
 }
 $("#expBtn").onclick=exportBackup;
 $("#sBackupBtn").onclick=exportBackup;
 $("#impFile").addEventListener("change",async e=>{
   const f=e.target.files[0];e.target.value="";if(!f)return;
   let j;try{j=JSON.parse(await f.text())}catch(x){toast("To nie jest poprawny plik kopii");return}
-  let n=0;
+  let n=0,failed=0;
   if(j&&j.app==="hub"&&j.kv){
-    Object.entries(j.kv).forEach(([k,e])=>{if(!e||typeof e.t!=="number")return;const loc=S.kv[k];
+    for(const [k,e] of Object.entries(j.kv)){if(!e||typeof e.t!=="number")continue;const loc=S.kv[k];
       if(k==="lango"){const m=loc?mergeLango(loc.v,e.v):e.v;if(!loc||stable(m)!==stable(loc.v)){S.kv.lango={v:m,t:Date.now(),d:1};n++}}
       else if(k.startsWith("h:")&&loc){const m=mergeDay(loc,{v:e.v,t:e.t});if(stable(m)!==stable(mergeDay(loc,loc))){S.kv[k]={v:m,t:Math.max(Date.now(),loc.t+1),d:1};n++}}
-      else if(k.startsWith("bcov:")){if(!loc||e.t>loc.t){const u=typeof e.v==="string"?e.v:null;if(e.v&&!u)return;storeCover(k.slice(5),u);S.kv[k]={v:u?1:null,t:e.t,d:1};n++}}
-      else if(!loc||e.t>loc.t){S.kv[k]={v:e.v,t:e.t,d:1};n++}});
+      else if(k.startsWith("bcov:")){
+        try{if(await receiveCover(k,e.v,e.t,true))n++}catch(err){failed++}
+      }else if(!loc||e.t>loc.t){S.kv[k]={v:e.v,t:e.t,d:1};n++}
+    }
   }else if(j&&(j.srs||j.stats||j.known)){ // raw Lango progress
     const loc=get("lango");S.kv.lango={v:loc?mergeLango(loc,j):j,t:Date.now(),d:1};n=1;
   }else{toast("Nie rozpoznaję tego pliku");return}
-  saveLocal();applyLangoToFrame();renderAll();queueSync(300);toast(n?"Zaimportowano ("+n+")":"Nic nowego w tym pliku");
+  const saved=saveLocal();applyLangoToFrame();renderAll();queueSync(300);if(saved)toast(failed?"Zaimportowano "+n+". Nie zapisano okładek: "+failed:n?"Zaimportowano ("+n+")":"Nic nowego w tym pliku");
 });
 $("#updBtn").onclick=async()=>{
   try{const rs=await navigator.serviceWorker.getRegistrations();for(const r of rs)await r.update()}catch(e){}
@@ -1344,7 +1452,20 @@ function saveBookNote(b,id,text,page){
     else l=[{id:now.toString(36),at:now,date:keyOf(today()),text:text,page:page||undefined}].concat(l);
     put("bn:"+b.id,l)}
 }
-function delBookNote(b,id){if(b.audio)saveMarks(b.id,marksOf(b.id).filter(m=>m.id!==id));else put("bn:"+b.id,bookNotes(b).filter(n=>n.id!==id))}
+function delBookNote(b,id,draft){
+  const key=(b.audio?"abn:":"bn:")+b.id;
+  const list=get(key)||[],i=list.findIndex(n=>n.id===id);
+  if(i<0)return;
+  const saved={...list[i]};
+  if(draft!==undefined)saved.note=draft;
+  put(key,list.filter(n=>n.id!==id));
+  toast(b.audio?"Usunięto zakładkę":"Usunięto notatkę",()=>{
+    const latest=get(key);
+    if(!Array.isArray(latest)||latest.some(n=>n.id===id))return toast("Lista została już zmieniona");
+    const restored=latest.slice();restored.splice(i,0,saved);
+    put(key,restored);renderAll();
+  });
+}
 function noteWhen(b,n){
   const d=n.date?new Date(n.date+"T00:00:00"):new Date(n.at||Date.now());
   let t=d.getDate()+" "+MONTHS_GEN[d.getMonth()].slice(0,3)+(d.getFullYear()!==today().getFullYear()?" "+d.getFullYear():"");
@@ -1410,14 +1531,15 @@ function renderBook(b){
   $("#bAuthor").onchange=e=>setBookMeta(b,{author:e.target.value.trim()});
   $("#bCovIn").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
     try{const small=await shrinkImg(f,300,.75);const url=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(small)});
-      setCover(b.id,url);toast("Okładka zapisana")}catch(x){toast("Nie udało się wczytać zdjęcia")}
+      if(await setCover(b.id,url))toast("Okładka zapisana")}catch(x){toast("Nie udało się wczytać zdjęcia")}
     rerenderJournal()};
-  if($("#bCovDel"))$("#bCovDel").onclick=()=>{setCover(b.id,null);rerenderJournal()};
-  if($("#bDel"))$("#bDel").onclick=()=>{const k=b.notes.length;
+  if($("#bCovDel"))$("#bCovDel").onclick=async()=>{if(await setCover(b.id,null))rerenderJournal()};
+  if($("#bDel"))$("#bDel").onclick=async()=>{const k=b.notes.length;
     if(b.audio){if(!confirm("Usunąć „"+b.title+"” z dziennika?"+(k?" Notatki ("+k+") też zostaną usunięte.":"")+" Pliki audio i miejsce słuchania zostają."))return;
       if(k)saveMarks(b.id,[]);setBookMeta(b,{hidden:Date.now()});bookOpen=null;bDraft=null;rerenderJournal();return}
     if(!confirm("Usunąć „"+b.title+"”"+(k?" razem z notatkami ("+k+")":"")+"?"))return;
-    put("books",paperBooks().filter(x=>x.id!==b.id));put("bn:"+b.id,null);if(coverData(b.id))setCover(b.id,null);
+    if(get("bcov:"+b.id)&&!await setCover(b.id,null))return;
+    put("books",paperBooks().filter(x=>x.id!==b.id));put("bn:"+b.id,null);
     bookOpen=null;bDraft=null;rerenderJournal()};
   if($("#bCancel"))$("#bCancel").onclick=()=>{noteEdit=null;bDraft=null;rerenderJournal()};
   $("#bSave").onclick=()=>{const t=ta.value.trim(),p=pg?pg.value.trim():"";
@@ -1494,7 +1616,7 @@ window.addEventListener("resize",()=>{if(current==="habits")renderSummary()});
   langoRaw=readLS();
   setHH();
   let v="start";try{v=sessionStorage.getItem("hub_view")||"start"}catch(e){}
-  go(v);loadBooks();loadCovers();
+  go(v);loadBooks();queueCover(loadCovers).then(renderAll);
   sync();
   setInterval(()=>{if(!document.hidden)sync()},60000);
   window.addEventListener("online",()=>sync());
