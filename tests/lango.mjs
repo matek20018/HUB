@@ -33,7 +33,7 @@ const checks=()=>{
       assert.equal(dlgPool().length,DLG[l].filter(d=>d.lvl<=rng).length);
     }
     select("sections",{sec:"practice"});
-    assert.equal(state.tab,l==="ru"?"gen":"cards");
+    assert.equal(state.tab,"cards");
     state.fcFlip=true;
     state.spellChecked=true;
     select("lvl",{rng:1});
@@ -48,6 +48,40 @@ const checks=()=>{
   }
   // Każdy etap i tryb korzysta z materiału dostępnego w Nauce.
   select("langToggle",{l:"ru"});
+  const order=sections().find(s=>s.id==="practice").tabs;
+  assert.deepEqual(order.slice(0,2),["cards","gen"]);
+  assert.deepEqual(ruTasks.slice(0,2).map(t=>t.tab),["cards","gen"]);
+  assert.deepEqual(ruTasks.map(t=>t.slot).sort(),[0,1,2,3,4]);
+  select('bottomnav',{sec:'practice'});
+  assert.equal(state.tab,'cards');
+  assert.match(main.innerHTML,/fc-back.*ru-phon/);
+  assert.match(ruPhonetic("Ты идёшь домой"),/ty idi<b>o<\/b>sz dam<b>o<\/b>j/);
+  assert.equal(ruPronounce('Что это? Этот дом.'),'szto Eta? Etat dom.');
+  assert.equal(ruPronounce("Я буду читать").toLowerCase(),"ja budu czytat’");
+  const checkPronunciation=s=>{
+    const result=ruPronounce(s);
+    assert.doesNotMatch(result,/[а-яё]|undefined/i,s);
+    assert.match(result,/[a-ząćęłńóśźż]/i);
+  };
+  for(const [w,f] of ruSounds){
+    assert.match(w,/^[а-яё]+$/);
+    assert.match(f,/^[a-ząćęłńóśźż’]+$/i,w);
+    if(w.match(/[аеёиоуыэюя]/g)?.length>1)assert.equal(f.match(/[AEIOUY]/g)?.length,1,w);
+  }
+  for(const t of [0,1,2])for(const q of ruVerbPool(t,ruVerbs,true))checkPronunciation(q.s);
+  for(const v of ruVerbs)checkPronunciation(v.inf);
+  for(const q of ruExamples.flat())checkPronunciation(q.s);
+  for(const {row} of [...ruLibrary.values()].flat())checkPronunciation(row[0]);
+  for(let n=0;n<=1000;n++)checkPronunciation(ruNumber(n));
+  ruChangeStage(10);
+  for(const item of fullDeck('ru'))checkPronunciation(item.t);
+  openTab("gen");ruAction('mode:listen');
+  assert.doesNotMatch(main.innerHTML,/ru-phon/);
+  ruAction('show');assert.match(main.innerHTML,/ru-phon/);
+  ruAction('answer:'+ruUI.q.opts.indexOf(ruUI.q.answer));
+  assert.match(main.innerHTML,/ru-phon/);
+  ruAction('mode:say');assert.doesNotMatch(main.innerHTML,/ru-phon/);
+  ruAction('reveal');assert.match(main.innerHTML,/ru-phon/);
   assert.equal(ruByInf.size,100);
   assert.equal(ruNumber(21),"двадцать один");
   assert.equal(ruNumber(537),"пятьсот тридцать семь");

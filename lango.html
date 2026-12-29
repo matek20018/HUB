@@ -250,6 +250,14 @@
     .bank button,.slot .chip{padding:9px 11px;font-size:17px}
     .goalcard .gpol{font-size:21px}
   }
+  .ru-phon{display:block;color:var(--accent);font:500 14px/1.5 var(--body);letter-spacing:normal;margin:4px 0;overflow-wrap:anywhere}
+  .ru-phon b{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+  .ru-table .ru-phon{grid-column:1/-1;margin:-5px 0 0;font-size:14px;color:var(--accent)}
+  .fc-back .ru-phon{color:#efc780;font-size:17px}
+  .flashcard:has(.ru-phon){height:auto;min-height:250px}
+  .flashcard:has(.ru-phon) .fc-inner{display:grid;height:auto;min-height:250px}
+  .flashcard:has(.ru-phon) .fc-face{grid-area:1/1;position:relative;padding:38px 16px 18px;overflow-wrap:anywhere}
+  @media(max-width:640px){.flashcard:has(.ru-phon) .big{font-size:22px}}
 </style>
 </head>
 <body>
@@ -566,6 +574,136 @@ const ruVerbs=ruData.trim().split('\n').map(line=>{
   return {inf,gloss:spaces(gloss),topic,now,polish,ruPast,plPast,ruTail,plTail,plInf};
 });
 const ruByInf=new Map(ruVerbs.map(v=>[v.inf,v]));
+// Przybliżenie dla Polaka. Wielka samogłoska to akcent, apostrof to miękkość.
+// W słowniku przechowujemy brzmienie wyrazów, także z redukcją samogłosek.
+const ruSounds=new Map();
+const ruLexicon=`
+а a август Awgust автобус aftObus адрес Adries английски anglIjski анна Anna апрель aprIel’ багаж bagAsz бассейне basIejnie без biez белый bIełyj берлин bierlIn билет bilIet билета bilIeta билеты bilIety большой balszOj большом balszOm брат brat будем bUdiem будет bUdiet будете bUdietie будешь bUdiesz буду bUdu будут bUdut бы by были bYli быстрый bYstryj
+в w вас was ваш wasz вернёшься wierniOszsia ветряная wIetrianaja вечером wIeczeram вкусно fkUsna вместе wmIestie во wa вода wadA воду wOdu войти wajtI вокзал wagzAł вопрос waprOs восемнадцать wasiemnAcat’ восемь wOsiem’ восемьдесят wOsiemdiesiat восемьсот wasiemsOt воскресенье waskriesIen’je времени wrIemieni время wrIemia всегда fsiegdA встреча fstrIecza встречу fstrIeczu вторник ftOrnik вчера fczierA вы wy выключатель wYkluczatiel’ высокий wysOkij выход wYchat
+где gdie год got город gOrat городе gOradie гостей gastIej гостиница gastInica грусть grust’ грязный griAznyj
+да da дайте dAjtie далеко daliekO два dwa двадцать dwAcat’ двенадцать dwienAcat’ дверь dwier’ двести dwIesti двигатель dwIgatiel’ девяносто diewianOsta девятнадцать diewiatnAcat’ девять dIewiat’ девятьсот diewiatsOt декабрь diekAbr’ дела dielA день dień деньги dIeńgi десять dIesiat’ детям dIetiam дешёвый diszOwyj диван diwAn диване diwAnie для dla днём dniom до da доброе dObraje дождь doszt’ документ dakumIent дом dom дома dOma домашнюю damAszniuju доме dOmie домой damOj дорого dOraga дорогой daragOj дочь docz друг druk друзей druzIej друзьями druzjAmi дёшево dIoszywa
+европе jewrOpie если jEsli ещё jiszczO жёлтый żOłtyj
+завтра zAftra завтрак zAftrak задачу zadAczu заказать zakazAt’ зале zAlie запад zApat заплатить zapłatIt’ запомнить zapOmnit’ зачем zaczIem здесь zdieś здравствуйте zdrAstwujtie зелёный zieliOnyj значит znAczyt зовут zawUt
+и i из iz извините izwinItie или Ili иногда inagdA инструменты instrumIenty историю istOriju июль ijUl’ июнь ijUń
+к k кабель kAbiel’ как kak какой kakOj карта kArta картой kArtaj каска kAska каску kAsku касса kAsa кафе kafE квартира kwartIra кино kinO ключи kluczI книга knIga книге knIgie книги knIgi книгу knIgu ковёр kawiOr когда kagdA коллеге kalIegie комната kOmnata комнату kOmnatu компьютер kampjUtier котором katOram который katOryj кофе kOfie красивый krasIwyj красный krAsnyj кресло krIesła кровать krawAt’ кто kto куда kudA купить kupIt’ куплю kuplU курить kurIt’ кухне kUchnie кухня kUchnia
+лестница lIesnica лимоном limOnam люди lUdi лёгкий lOchkij
+магазин magazIn май maj маленький mAlieńkij маленьком mAlieńkam мама mAma маме mAmie март mart машина maszYna мая mAja медленнее mIedlennieje медленно mIedlenna медленный mIedlennyj меню mieniU меня mieniA место mIesta месяц mIesiac минута minUta минуту minUtu мне mnie могли maglI можно mOżna мои maI мой moj молоко małakO молоком małakOm море mOrie моря mOria москву maskwU моя majA моё majO музыку mUzyku мы my
+на na надежда nadIeżda назад nazAt налево nalIewa наличные nalIcznyje наличными nalIcznymi написала napisAła направо naprAwa напряжение napriażEnije находится nachOditsia наш nasz не nie неделя niedIela некрасивый niekrasIwyj нельзя nielziA нет niet низкий nIskij никогда nikagdA но no новая nOwaja новый nOwyj ноль nol’ ночь nocz ночью nOczju ноябрь najAbr’ нравится nrAwica нравятся nrAwiaca нужна nużnA нужно nUżna
+о a об ab обед abIet обеда abIeda овощи Owaszczi один adIn одиннадцать adInnacat’ окна Okna окно aknO октябрь aktiAbr’ он on она anA они anI оно anO остался astAłsia останемся astAniemsia остановка astanOfka остановке astanOfkie от at отдохнуть atdachnUt’ отель atEl’ открывается atkrywAjeca открыто atkrYta откуда atkUda отправьте atprAw’tie офис Ofis офисе Ofisie очень Oczeń очереди Oczeriedi
+папа pApa парк park парке pArkie парком pArkam первое pIerwaje перед pIeriet перчатки pierczAtki песню pIesniu пешком pieszkOm письмо pismO план płan плохой płachOj по pa поверните pawiernItie повторите paftarItie подарок padArak подождать padażdAt’ подождите padażdItie подруга padrUga поезд pOjest поезде pOjeździe поехал pajEchał пожалуйста pażAłusta позавчера pazafczierA позвоните pazwanItie позвоню pazwaniU поздно pOzna позже pOżże пойдёт pajdiOt пока pakA пол poł полный pOłnyj польски pOlski польше pOlsze польши pOlszy помидорами pamidOrami помогите pamagItie помочь pamOcz помощи pOmaszczi помощь pOmaszcz понедельник paniedIelnik после pOslie послезавтра pasliezAftra потолок patałOk потому patamU почему paczimU почта pOczta почте pOcztie поэтому paEtamu правда prAwda правило prAwiła прибор pribOr привет priwIet приеду prijEdu прийти prijtI приятно prijAtna провод prOwat пройти prajtI прочитал praczitAł прочитаю praczitAju прошлый prOszłyj прямо priAma пустой pustOj путь put’ пятнадцать piatnAcat’ пятница pIatnica пять piat’ пятьдесят piatdisIat пятьсот piatsOt
+работа rabOta работе rabOtie работу rabOtu работы rabOty радость rAdast’ размер razmIer рано rAna расписание raspisAnije редко rIetka реке riekIe рисом rIsam рубля rubliA руки rUki русски rUski русский rUskij рыбу rYbu рядом rIadam
+с s салат sałAt самолёт samalOt свет swiet свидания swidAnija сегодня siewOdnia сейчас siejczAs семнадцать siemnAcat’ семь siem’ семьдесят sIemdiesiat семьсот siemsOt семья siemjA сентябрь sientiAbr’ сестра siestrA синий sInij сказал skazAł сказать skazAt’ скидка skItka склеп skliep сколько skOlka следующий slIedujuszczij слишком slIszkam слова sławA смена smIena смену smIenu снова snOwa совет sawIet сообщение saabszczEnije сорок sOrak сосед sasIet спасибо spasIba среда sriedA старый stAryj сто sto стол stoł страх strach стул stuł суббота subOta суп sup счёт szczot сын syn сыром sYram
+та ta такси taksI там tam танго tAnga твой twoj твоя twajA твоё twajO те tie тебе tiebIe тебя tiebiA текст tiekst телефон tieliefOn телефону tieliefOnu то to тобой tabOj толстый tOłstyj тонкий tOnkij тот tot три tri тридцать trIcat’ тринадцать trinAcat’ триста trIsta трудный trUdnyj туалет tualIet турбина turbIna ты ty тысяча tYsiacza тёплая tiOpłaja тёплый tiOpłyj
+у u уже użE ужин Użyn узнать uznAt’ улица Ulica улицу Ulicu уроки urOki устал ustAł усталость ustAłast’ утрам utrAm утро Utra утром Utram ушёл uszOł
+февраль fiewrAl’ фильм film фильтр filtr фотографии fatagrAfii фрукты frUkty хлеб chlep холодно chOładna холодную chałOdnuju холодный chałOdnyj хорошая charOszaja хороший charOszyj хорошо charaszO хотя chatiA худой chudOj
+цветы cwietY цена cynA цене cynIe цену cEnu
+чай czaj час czas часа czasA часов czasOf часто czAsta часу czasU чашку czAszku чей cziej чек cziek через czIeriez четверг czietwIerk четыре czietYrie четыреста czietYriesta четырнадцать czietYrnacat’ чистая czIstaja чистый czIstyj что szto чтобы sztOby чьи czji чья czja чёрный czOrnyj
+шахматы szAchmaty шестнадцать szysnAcat’ шесть szest’ шестьдесят szyzdisIat шестьсот szysOt школе szkOlie школу szkOłu школы szkOły шум szum
+эта Eta эти Eti это Eta этом Etam этот Etat я ja яблоко jAbłaka язык jazYk январь janwAr’ ясно jAsna
+`;
+for(const line of ruLexicon.trim().split('\n')){
+  const pairs=line.split(/\s+/);
+  for(let i=0;i<pairs.length;i+=2)ruSounds.set(pairs[i],pairs[i+1]);
+}
+// Grupy regularne: wspólna podstawa wymowy przed -ть, -ю… i -л.
+const ruRegularSounds=`
+знать znA делать dIeła работать rabOta читать czytA слушать słUsza понимать panimA гулять guliA отдыхать atdychA завтракать zAftraka обедать abIeda ужинать Użyna покупать pakupA
+спрашивать sprAszywa отвечать atwieczA объяснять abjasniA повторять paftariA изучать izuczA играть igrA плавать płAwa бегать bIega летать lietA мечтать miecztA думать dUma помогать pamagA начинать naczynA заканчивать zakAnczywa проверять prawieriA
+открывать atkrywA закрывать zakrywA убирать ubirA менять mieniA подключать padkluczA выключать wykluczA включать wkluczA встречать fstrieczA заказывать zakAzywa получать pałuczA отправлять atprawliA
+решать rieszA считать szczytA выбирать wybirA забывать zabywA приглашать prigłaszA рассказывать raskAzywa показывать pakAzywa измерять izmieriA обсуждать apsużdA
+`.trim().split(/\s+/);
+function ruAddSounds(inf,base,now,past){
+  const v=ruByInf.get(inf);
+  ruSounds.set(inf,base);
+  v.now.forEach((w,i)=>ruSounds.set(w,now[i]));
+  v.ruPast.forEach((w,i)=>ruSounds.set(w,past[i]));
+}
+function ruRegular(inf,stem,other=stem){
+  ruAddSounds(inf,other+'t’',['ju','jesz','jet','jem','jetie','jut'].map(s=>stem+s),['ł','ła','li'].map(s=>other+s));
+}
+for(let i=0;i<ruRegularSounds.length;i+=2)ruRegular(ruRegularSounds[i],ruRegularSounds[i+1]);
+ruRegular('ремонтировать','riemantIru','riemantIrawa');
+ruRegular('планировать','płanIru','płanIrawa');
+ruRegular('рисовать','risU','risawA');
+ruRegular('танцевать','tancU','tancawA');
+ruRegular('путешествовать','putieszEstwu','putieszEstwawa');
+// Pozostałe formy obejmują ruchomy akcent, zmianę tematu i czasowniki zwrotne.
+const ruOtherSounds=`
+хотеть chatIet’ chaczU chOczesz chOczet chatIm chatItie chatIat chatIeł
+мочь mocz magU mOżesz mOżet mOżem mOżetie mOgut mok magłA maglI
+говорить gawarIt’ gawariU gawarIsz gawarIt gawarIm gawarItie gawarIat gawarIł
+идти idtI idU idiOsz idiOt idiOm idiOtie idUt szoł szła szli
+жить żyt’ żywU żywiOsz żywiOt żywiOm żywiOtie żywUt żył żyłA żYli
+есть jest’ jem jesz jest’ jedIm jedItie jedIat jEł
+продавать pradawAt’ pradajU pradajOsz pradajOt pradajOm pradajOtie pradajUt pradawAł
+ждать żdat’ żdu żdiosz żdiot żdiom żdiOtie żdut żdał żdałA żdAli
+ехать jEchat’ jEdu jEdiesz jEdiet jEdiem jEdietie jEdut jEchał
+ездить jEzdit’ jEżżu jEździsz jEździt jEździm jEździtie jEździat jEzdił
+ходить chadIt’ chażU chOdisz chOdit chOdim chOditie chOdiat chadIł
+видеть wIdiet’ wIżu wIdisz wIdit wIdim wIditie wIdiat wIdieł
+смотреть smatrIet’ smatriU smOtrisz smOtrit smOtrim smOtritie smOtriat smatrIeł
+слышать słYszat’ słYszu słYszysz słYszyt słYszym słYszytie słYszat słYszał
+звонить zwanIt’ zwaniU zwanIsz zwanIt zwanIm zwanItie zwanIat zwanIł
+любить lubIt’ lublU lUbisz lUbit lUbim lUbitie lUbiat lubIł
+учить uczIt’ uczU Uczysz Uczyt Uczym Uczytie Uczat uczIł
+писать pisAt’ piszU pIszesz pIszet pIszem pIszetie pIszut pisAł
+искать iskAt’ iszczU Iszczesz Iszczet Iszczem Iszczetie Iszczut iskAł
+пить pit’ pju pjosz pjot pjom pjOtie pjut pił piłA pIli
+спать spat’ splu spisz spit spim spItie spiat spał spałA spAli
+готовить gatOwit’ gatOwlu gatOwisz gatOwit gatOwim gatOwitie gatOwiat gatOwił
+платить płatIt’ płaczU płAtisz płAtit płAtim płAtitie płAtiat płatIł
+носить nasIt’ naszU nOsisz nOsit nOsim nOsitie nOsiat nasIł
+брать brat’ bierU bieriOsz bieriOt bieriOm bieriOtie bierUt brał brałA brAli
+давать dawAt’ dajU dajOsz dajOt dajOm dajOtie dajUt dawAł
+ставить stAwit’ stAwlu stAwisz stAwit stAwim stAwitie stAwiat stAwił
+мыть myt’ mOju mOjesz mOjet mOjem mOjetie mOjut mył mYła mYli
+сидеть sidIet’ siżU sidIsz sidIt sidIm sidItie sidiAt sidIeł
+стоять staiAt’ stajU staIsz staIt staIm staItie stajAt stajAł
+лежать lieżAt’ lieżU lieżYsz lieżYt lieżYm lieżYtie lieżAt lieżAł
+помнить pOmnit’ pOmniu pOmnisz pOmnit pOmnim pOmnitie pOmniat pOmnił
+петь piet’ pajU pajOsz pajOt pajOm pajOtie pajUt pieł pIeła pIeli
+лететь lietIet’ lieczU lietIsz lietIt lietIm lietItie lietIat lietIeł
+бежать bieżAt’ biegU bieżYsz bieżYt bieżYm bieżYtie biegUt bieżAł
+переходить pieriechadIt’ pieriechażU pieriechOdisz pieriechOdit pieriechOdim pieriechOditie pieriechOdiat pieriechadIł
+приходить prichadIt’ prichażU prichOdisz prichOdit prichOdim prichOditie prichOdiat prichadIł
+уходить uchadIt’ uchażU uchOdisz uchOdit uchOdim uchOditie uchOdiat uchadIł
+выходить wychadIt’ wychażU wychOdisz wychOdit wychOdim wychOditie wychOdiat wychadIł
+переводить pieriewadIt’ pierieważU pieriewOdisz pieriewOdit pieriewOdim pieriewOditie pieriewOdiat pieriewadIł
+учиться uczIca uczUś Uczyszsia Uczyca Uczymsia Uczytieś Uczaca uczIłsia uczIłaś uczIliś
+заниматься zanimAca zanimAjuś zanimAjeszsia zanimAjeca zanimAjemsia zanimAjetieś zanimAjuca zanimAłsia zanimAłaś zanimAliś
+возвращаться wazwraszczAca wazwraszczAjuś wazwraszczAjeszsia wazwraszczAjeca wazwraszczAjemsia wazwraszczAjetieś wazwraszczAjuca wazwraszczAłsia wazwraszczAłaś wazwraszczAliś
+встречаться fstrieczAca fstrieczAjuś fstrieczAjeszsia fstrieczAjeca fstrieczAjemsia fstrieczAjetieś fstrieczAjuca fstrieczAłsia fstrieczAłaś fstrieczAliś
+улыбаться ułybAca ułybAjuś ułybAjeszsia ułybAjeca ułybAjemsia ułybAjetieś ułybAjuca ułybAłsia ułybAłaś ułybAliś
+просить prasIt’ praszU prOsisz prOsit prOsim prOsitie prOsiat prasIł
+хранить chranIt’ chraniU chranIsz chranIt chranIm chranItie chraniAt chranIł
+строить strOit’ strOju strOisz strOit strOim strOitie strOjat strOił
+`;
+for(const line of ruOtherSounds.trim().split('\n')){
+  const [inf,base,...forms]=line.split(' ');
+  const past=forms.slice(6);
+  if(past.length===1)past.push(past[0]+'a',past[0].slice(0,-1)+'li');
+  ruAddSounds(inf,base,forms.slice(0,6),past);
+}
+function ruPronounce(text){
+  return text.toLowerCase().replace(/[а-яё]+/g,(word,pos,s)=>{
+    const next=s.slice(pos+word.length);
+    if(word==='в'&&/^ [пткфхцчшщс]/.test(next))return 'f';
+    if(word==='из'&&/^ [пткфхцчшщс]/.test(next))return 'is';
+    if(word==='с'&&/^ [бдгжз]/.test(next))return 'z';
+    if(word==='по'&&next.startsWith('-'))return 'pa';
+    if(word==='стоит'&&/сколько|билет/.test(s))return 'stOit';
+    if(word==='дома'&&s.includes('большие дома'))return 'damA';
+    return ruSounds.get(word)||word;
+  }).replace(/I([aeou])/g,(_,letter)=>'i'+letter.toUpperCase());
+}
+function ruPhonetic(text){
+  const sounds=ruPronounce(text).replace(/[.!?]$/,'');
+  return '<span class="ru-phon" lang="pl">['+esc(sounds).replace(/[AEIOUY]/g,v=>'<b>'+v.toLowerCase()+'</b>')+']</span>';
+}
+function phoneticLine(text,original,cls){
+  return state.lang==='ru'?ruPhonetic(text):'<div class="'+cls+'">'+esc(original)+'</div>';
+}
+
 const ruTenses=['Teraźniejszy','Przeszły','Przyszły'];
 const ruRules=[
   'Teraz lub zwykle. Dobierz formę do osoby. Porównaj я иду, ты идёшь i они идут. Czasem zmienia się także temat czasownika.',
@@ -670,11 +808,11 @@ function ruDeck(level){
 }
 // Kurs i sesja. Wyniki mieszczą się w istniejącym formacie stats.ru synchronizowanym przez HUB.
 const ruTasks=[
-  {tab:'gen',label:'8 min · Ułóż zdania i powiedz je na głos'},
-  {tab:'drill',label:'4 min · Dopasuj formy do osób'},
-  {tab:'patterns',label:'3 min · Zrozum konstrukcje ze słuchu'},
-  {tab:'errors',label:'3 min · Popraw błędy'},
-  {tab:'vocab',label:'2 min · Przeczytaj i powtórz nowe słowa'}
+  {tab:'cards',slot:4,label:'6 min · Fiszki i wymowa'},
+  {tab:'gen',slot:0,label:'6 min · Ułóż zdania i powiedz je na głos'},
+  {tab:'drill',slot:1,label:'3 min · Dopasuj formy do osób'},
+  {tab:'patterns',slot:2,label:'3 min · Zrozum konstrukcje ze słuchu'},
+  {tab:'errors',slot:3,label:'2 min · Popraw błędy'}
 ];
 const ruModes={tiles:'Ułóż',listen:'Słuchaj',read:'Czytaj',say:'Powiedz',change:'Przekształć'};
 const ruModesStats=[...Object.entries(ruModes),['end','Końcówki'],['form','Całe formy'],['patterns','Konstrukcje']];
@@ -683,7 +821,7 @@ function sections(){
   if(state.lang!=='ru')return SECTIONS;
   return SECTIONS.map(sec=>({...sec,tabs:({
     learn:['guide','verbs','course','vocab','numbers','alpha','phrases','sentences'],
-    practice:['gen','drill','patterns','errors','dialogs','missing','cards']
+    practice:['cards','gen','drill','patterns','errors','dialogs','missing']
   })[sec.id]||sec.tabs}));
 }
 const ruDefault=()=>({range:0,number:12,lesson:0,verb:'идти',tense:0,topic:'',mode:'tiles',kind:'end',focus:null,
@@ -706,7 +844,7 @@ const ruLessonSelect=()=>ruSelect('lesson','Temat',ruLessons.map((l,i)=>[i,(i<10
 const ruVerbSelect=(id,inf,any=false)=>ruSelect(id,'Czasownik',[...(any?[['','Wszystkie']]:[]),...ruVerbs.map(v=>[v.inf,v.inf+' — '+v.gloss])],inf);
 const ruTenseSwitch=()=>ruSwitch('tense',ruTenses.map((s,i)=>[i,s]),ruUI.tense);
 const ruBack=()=>ruUI.back?ruButton('back','‹ Wróć do zadania',true):'';
-const ruAudioRow=(s,p)=>'<div class="sent">'+sayBtn(sentence(s))+'<div class="body"><div class="t" lang="ru">'+esc(sentence(s))+'</div><div class="p">'+esc(sentence(p))+'</div></div></div>';
+const ruAudioRow=(s,p)=>'<div class="sent">'+sayBtn(sentence(s))+'<div class="body"><div class="t" lang="ru">'+esc(sentence(s))+'</div>'+ruPhonetic(s)+'<div class="p">'+esc(sentence(p))+'</div></div></div>';
 const ruStageStats=(n=lvlOf())=>state.stats.ru['stage.'+n]||{n:0,ok:0,recent:[]};
 const ruReady=e=>e.recent?.length===40&&e.recent.filter(Boolean).length>=34;
 function ruStageLine(){
@@ -717,8 +855,8 @@ function ruGuide(){
   const level=lvlOf(),t=ruUI.test;
   if(t)return ruPlacement();
   return '<div class="view">'+ruHead('Rosyjski · '+ruStageLine(),'Twój plan nauki')+
-    '<div class="ru-actions">'+ruButton('start','Generator zdań',true)+ruButton('test','Sprawdź poziom')+'</div>'+
-    ruHint('Najpierw powiedz odpowiedź na głos. Potem ułóż ją z kafelków lub porównaj z nagraniem. W trybie „Powiedz” sam oceniasz odpowiedź. Lango nie nagrywa głosu.')+
+    '<div class="ru-actions">'+ruButton('go:cards','Fiszki',true)+ruButton('start','Generator zdań')+ruButton('test','Sprawdź poziom')+'</div>'+
+    ruHint('W nawiasach znajdziesz przybliżoną wymowę po polsku. Podkreślenie oznacza akcent, a znak ’ zmiękczenie. Najpierw powiedz odpowiedź na głos. Potem ułóż ją z kafelków lub porównaj z nagraniem. W trybie „Powiedz” sam oceniasz odpowiedź. Lango nie nagrywa głosu.')+
     '<h3>10 etapów</h3>'+ruHint('Awans wymaga 34 poprawnych odpowiedzi w ostatnich 40 zadaniach z etapu i poprawnej odpowiedzi po ponownym otwarciu Lango. Samoocena, podpowiedzi i ćwiczenia spoza etapu nie dają awansu. Etap możesz też zmienić u góry.')+
     ruStages.map(([name],i)=>'<div class="sent"><div class="body"><div class="t">'+(i+1)+'. '+name+'</div><div class="p">'+(ruStageStats(i+1).passed?'Ukończono':i+1===level?'Twój etap':'')+'</div></div>'+ruButton('study:'+i,'Lekcja')+ruButton('stage:'+(i+1),'Ćwicz',level===i+1)+'</div>').join('')+'</div>';
 }
@@ -731,18 +869,18 @@ function ruCourse(){
 function ruTable(v,t,highlight){
   return '<div class="ru-table">'+(peopleFor(t)).map(i=>{
     const x=verbExample(v,t,i),stem=t===0&&ruEnding(x.ru)?x.ru.slice(0,-ruEnding(x.ru).length):'';
-    return '<div class="'+(highlight===i?'ru-focus':'')+'"><span>'+(ruPeople[i])+'</span><strong lang="ru">'+x.ru.slice(0,stem.length)+'<b class="end">'+x.ru.slice(stem.length)+'</b></strong><span>'+x.pl+'</span>'+sayBtn(ruPeople[i]+' '+x.ru)+'</div>';
+    return '<div class="'+(highlight===i?'ru-focus':'')+'"><span>'+(ruPeople[i])+'</span><strong lang="ru">'+x.ru.slice(0,stem.length)+'<b class="end">'+x.ru.slice(stem.length)+'</b></strong><span>'+x.pl+'</span>'+sayBtn(ruPeople[i]+' '+x.ru)+ruPhonetic(ruPeople[i]+' '+x.ru)+'</div>';
   }).join('')+'</div>';
 }
 function ruVerbView(){
   const {verb,tense}=ruUI,v=ruByInf.get(verb);
-  return '<div class="view">'+ruHead('Nauka · odmiana','Czasowniki i czasy')+ruBack()+ruVerbSelect('verb',verb)+ruTenseSwitch()+
+  return '<div class="view">'+ruHead('Nauka · odmiana','Czasowniki i czasy')+ruBack()+ruVerbSelect('verb',verb)+ruPhonetic(verb)+ruTenseSwitch()+
     ruHint(ruRules[tense])+'<div class="ru-actions">'+ruButton('train','Ćwicz tę odmianę',true)+ruButton('hear','🔊 Posłuchaj form')+'</div>'+
     ruTable(v,tense)+'<h3>W zdaniach</h3>'+[2,6,5].map(i=>{const x=verbExample(v,tense,i);return ruAudioRow(x.s,x.p);}).join('')+'</div>';
 }
 function ruNumbers(){
   return '<div class="view">'+ruHead('Nauka · liczby','Liczby 0–1000')+ruSwitch('range',ruRanges.map((r,i)=>[i,r[0]]),ruUI.range)+
-    '<div class="goalcard"><div class="glab">Powiedz liczbę i sprawdź wymowę</div><div class="gpol" id="numberLabel">'+ruUI.number+' · '+ruNumber(ruUI.number)+'</div><input type="range" min="0" max="1000" value="'+ruUI.number+'" aria-label="Wybierz liczbę" id="numberRange">'+ruButton('number','🔊 Posłuchaj')+'</div>'+
+    '<div class="goalcard"><div class="glab">Powiedz liczbę i sprawdź wymowę</div><div class="gpol" id="numberLabel">'+ruUI.number+' · '+ruNumber(ruUI.number)+ruPhonetic(ruNumber(ruUI.number))+'</div><input type="range" min="0" max="1000" value="'+ruUI.number+'" aria-label="Wybierz liczbę" id="numberRange">'+ruButton('number','🔊 Posłuchaj')+'</div>'+
     readbar('Posłuchaj przykładów')+tileGrid(ruNumberRows())+'<h3>Ceny, godziny i daty</h3>'+
     ruAudioRow('Билет стоит сорок два рубля','Bilet kosztuje czterdzieści dwa ruble')+ruAudioRow('Сейчас пять часов','Jest piąta')+ruAudioRow('Сегодня первое мая','Dzisiaj jest pierwszy maja')+'</div>';
 }
@@ -893,7 +1031,7 @@ function ruRecord(q,ok){
 function ruResult(q){
   const u=ruUI;
   return '<div class="result '+(q.ok?'good':'bad')+'" role="status"><div class="status">'+(q.ok?'✓ Dobrze!':'Wróć do tej formy')+'</div>'+
-    '<div class="correct" lang="ru">'+sentence(q.s)+' '+sayBtn(sentence(q.s))+'</div><div>'+sentence(q.p)+'</div></div>'+
+    '<div class="correct" lang="ru">'+sentence(q.s)+' '+sayBtn(sentence(q.s))+'</div>'+ruPhonetic(q.s)+'<div>'+sentence(q.p)+'</div></div>'+
     (u.notice?ruHint(u.notice):'')+'<div class="ru-actions">'+ruButton('next',u.advance?'Zacznij kolejny etap':'Dalej ›',true)+ruButton('help','Zobacz lekcję')+'</div>'+
     (q.verb&&!q.ok?ruTable(ruByInf.get(q.verb),q.tense,q.person):'');
 }
@@ -917,9 +1055,9 @@ function ruExercise(){
   if(q.done)body=ruResult(q);
   else{
     let label='Powiedz po rosyjsku i ułóż z kafelków',prompt=sentence(q.p);
-    if(q.mode==='listen'){label='Posłuchaj i wybierz znaczenie';prompt=ruButton('play','🔊 Odtwórz',true)+' '+ruButton('show','Pokaż tekst')+(q.show?'<br>'+sentence(q.s):'');}
-    if(q.mode==='read'){label='Przeczytaj i wybierz znaczenie';prompt=sentence(q.s)+' '+sayBtn(sentence(q.s));}
-    if(q.mode==='change'){label=q.task;prompt=sentence(q.from)+' '+sayBtn(sentence(q.from))+'<br><small>'+sentence(q.p)+'</small>';}
+    if(q.mode==='listen'){label='Posłuchaj i wybierz znaczenie';prompt=ruButton('play','🔊 Odtwórz',true)+' '+ruButton('show','Pokaż tekst')+(q.show?'<br>'+sentence(q.s)+ruPhonetic(q.s):'');}
+    if(q.mode==='read'){label='Przeczytaj i wybierz znaczenie';prompt=sentence(q.s)+' '+sayBtn(sentence(q.s))+ruPhonetic(q.s);}
+    if(q.mode==='change'){label=q.task;prompt=sentence(q.from)+' '+sayBtn(sentence(q.from))+ruPhonetic(q.from)+'<small>'+sentence(q.p)+'</small>';}
     if(q.mode==='say')label='Powiedz po rosyjsku, potem porównaj z lektorem';
     if(q.gap){label=(q.mode==='end'?'Wybierz końcówkę':'Wybierz formę')+' · '+q.verb;prompt=q.gap+'<br><small>'+sentence(q.p)+'</small>';}
     body='<div class="goalcard"><div class="glab">'+label+'</div><div class="gpol">'+prompt+'</div></div>';
@@ -1014,7 +1152,7 @@ function ruBind(){
   if(state.tab==='numbers'){
     document.getElementById('numberRange').oninput=e=>{
       ruUI.number=Number(e.target.value);
-      document.getElementById('numberLabel').textContent=ruUI.number+' · '+ruNumber(ruUI.number);
+      document.getElementById('numberLabel').innerHTML=ruUI.number+' · '+ruNumber(ruUI.number)+ruPhonetic(ruNumber(ruUI.number));
     };
   }
 }
@@ -1118,7 +1256,8 @@ function curSection(){return sections().find(s=>s.tabs.indexOf(state.tab)>=0)||S
 function renderTabs(){const cs=curSection();
   document.getElementById('sections').innerHTML=SECTIONS.map(s=>'<button data-sec="'+s.id+'" class="'+(s.id===cs.id?'active':'')+'">'+s.label+'</button>').join('');
   const bn=document.getElementById('bottomnav');if(bn){bn.style.display='';bn.innerHTML=SECTIONS.map(s=>{const sp=s.label.split(' ');const ic=sp.shift();return '<button data-sec="'+s.id+'" class="'+(s.id===cs.id?'active':'')+'"><span class="bic">'+ic+'</span>'+sp.join(' ')+'</button>';}).join('');}
-  const bar=document.getElementById('tabs'),sx=bar.scrollLeft||0;bar.innerHTML=cs.tabs.map(id=>{const t=TABS.find(x=>x.id===id)||{label:ruExtraTabs[id],ix:'•'};return '<button data-tab="'+id+'" class="'+(state.tab===id?'active':'')+'"><span class="ix">'+t.ix+'</span>'+t.label+'</button>';}).join('');bar.scrollLeft=sx;
+  const bar=document.getElementById('tabs'),sx=bar.scrollLeft||0;bar.innerHTML=cs.tabs.map((id,i)=>{const t=TABS.find(x=>x.id===id)||{label:ruExtraTabs[id],ix:'•'};
+    const ix=state.lang==='ru'&&cs.id==='practice'?String(i+1).padStart(2,'0'):t.ix;return '<button data-tab="'+id+'" class="'+(state.tab===id?'active':'')+'"><span class="ix">'+ix+'</span>'+t.label+'</button>';}).join('');bar.scrollLeft=sx;
   const active=bar.querySelector?.('.active');
   if(active&&(active.offsetLeft<sx||active.offsetLeft+active.offsetWidth>sx+bar.clientWidth))bar.scrollLeft=active.offsetLeft-10;
 }
@@ -1130,11 +1269,11 @@ function viewGuide(){const pr=[["Atakuj najczęstsze słowa (Pareto/Zipf)","Czę
 function forgetCurveSVG(){const W=320,H=180,pad=24,x0=pad,x1=W-8,y0=8,y1=H-pad,span=x1-x0,hgt=y1-y0;function dec(t,tau){return Math.exp(-t/tau);}const rs=[0,.18,.40,.66],ts=[.10,.18,.30,.55];let s="";for(let i=0;i<rs.length;i++){const a=rs[i],b=(i<rs.length-1)?rs[i+1]:1,tau=ts[i];let d="";for(let f=0;f<=1;f+=0.04){const gx=x0+(a+(b-a)*f)*span;const gy=y0+(1-dec((b-a)*f,tau))*hgt*.95;d+=(f===0?"M":"L")+gx.toFixed(1)+" "+gy.toFixed(1)+" ";}s+='<path d="'+d+'" fill="none" stroke="var(--accent)" stroke-width="2.4"/>';if(i>0){const rx=x0+a*span;s+='<line x1="'+rx+'" y1="'+y0+'" x2="'+rx+'" y2="'+y1+'" stroke="var(--slate)" stroke-dasharray="3 3" opacity=".55"/>';}}return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:360px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:10px"><line x1="'+x0+'" y1="'+y1+'" x2="'+x1+'" y2="'+y1+'" stroke="var(--line)"/><line x1="'+x0+'" y1="'+y0+'" x2="'+x0+'" y2="'+y1+'" stroke="var(--line)"/>'+s+'</svg>';}
 function coverageBars(){return [["100 słów",50],["300 słów",65],["1 000 słów",80],["3 000 słów",90],["5 000 słów",95]].map(r=>'<div class="barrow"><span class="lab">'+r[0]+'</span><span class="bar"><i style="width:'+r[1]+'%"></i></span><span class="val">'+r[1]+'%</span></div>').join('');}
 function viewAlpha(){const d=DATA[state.lang];let grid=d.alphabet.map(a=>{const say=(state.lang==='ru')?ruLetterSay(ruLow(a[0])):(a[3]||a[0]);return '<div class="tile"><div class="target">'+esc(a[0])+'</div><div class="ipa">['+esc(a[1])+']</div><div class="pl">'+a[2]+'</div>'+(say?'<div style="position:absolute;bottom:11px;right:11px">'+sayBtn(say)+'</div>':'')+'</div>';}).join('');let mnem=d.mnemonics.map(m=>{const say=(state.lang==='ru')?ruLetterSay(ruLow(m[0])):(m[3]||m[0]);return '<div class="tile mnemtile"><div class="target">'+esc(m[0])+'</div><div class="ipa">['+esc(m[1])+']</div><div class="mnem">'+m[2]+'</div>'+(say?sayBtn(say):'')+'</div>';}).join('');return '<div class="view"><div class="head"><div class="eyebrow">01 · Fundament</div><h1>Alfabet i wymowa</h1></div><div class="note">'+d.alphaNote+'</div>'+readbar('Przesłuchaj wszystkie dźwięki')+'<div class="grid g-letters">'+grid+'</div><h2><span class="num">★</span>Skojarzenia</h2><div class="note">Kształt litery → polskie słowo-haczyk (np. <b>Д = domek</b>, <b>Ш = szumiący las</b>).</div><div class="grid g-letters">'+mnem+'</div></div>';}
-function tileGrid(arr){return '<div class="grid g-word">'+arr.map(r=>'<div class="tile word"><div class="target">'+esc(r[0])+'</div><div class="ipa">'+esc(r[1])+'</div><div class="pl">'+r[2]+'</div>'+sayBtn(r[0])+'</div>').join('')+'</div>';}
+function tileGrid(arr){return '<div class="grid g-word">'+arr.map(r=>'<div class="tile word"><div class="target">'+esc(r[0])+'</div>'+phoneticLine(r[0],r[1],'ipa')+'<div class="pl">'+r[2]+'</div>'+sayBtn(r[0])+'</div>').join('')+'</div>';}
 function viewNumbers(){const d=DATA[state.lang];return '<div class="view"><div class="head"><div class="eyebrow">02 · Fundament</div><h1>Liczby 0–20</h1></div><div class="note">Ciągłe odtwarzanie policzy 0–20 po '+(state.lang==='ru'?'rosyjsku':'hiszpańsku')+' (bez polskiego).</div>'+readbar('Odtwórz 0–20 po '+(state.lang==='ru'?'rosyjsku':'hiszpańsku'))+'<div class="grid g-word">'+d.numbers.map(n=>'<div class="tile word"><span class="badge">'+n[2]+'</span><div class="target">'+esc(n[0])+'</div><div class="ipa">'+esc(n[1])+'</div><div class="pl">liczba '+n[2]+'</div>'+sayBtn(n[0])+'</div>').join('')+'</div></div>';}
 function viewVerbs(){const d=DATA[state.lang],v=d.verbs[state.verbIdx];const forms=v.rows.map(r=>r[1]);const stem=lcp(forms);const rows=v.rows.map(r=>{const f=r[1],st=f.slice(0,stem.length),en=f.slice(stem.length);return '<tr><td class="osoba">'+esc(r[0])+'</td><td class="forma">'+(st?'<span class="stem">'+esc(st)+'</span>':'')+'<span class="end">'+esc(en)+'</span></td><td class="phon">'+esc(r[2])+'</td><td class="tr">'+esc(r[3])+'</td><td>'+sayBtn(r[1])+'</td></tr>';}).join('');const refCols=d.ref.map(r=>({h:r[0].replace(' koniugacja','').replace('grupa ',''),ends:r[1].split(' · ')}));const refTable='<div style="overflow-x:auto"><table class="ftable" style="font-size:13px"><tr><th>osoba</th>'+refCols.map(c=>'<th>'+esc(c.h)+'</th>').join('')+'</tr>'+v.rows.map((row,i)=>'<tr><td class="osoba">'+esc(row[0])+'</td>'+refCols.map(c=>'<td class="phon" style="font-weight:700">'+esc(c.ends[i]||'')+'</td>').join('')+'</tr>').join('')+'</table></div>';return '<div class="view"><div class="head"><div class="eyebrow">04 · System</div><h1>Czasowniki — odmiana z wymową</h1></div><div class="note">'+d.verbsNote+'</div><div class="verbpick">'+d.verbs.map((vb,i)=>'<button class="'+(i===state.verbIdx?'active':'')+'" data-verb="'+i+'">'+esc(vb.inf)+'<span class="gl">'+vb.gloss+'</span></button>').join('')+'</div>'+readbar('Przesłuchaj odmianę (PL + '+(state.lang==='ru'?'RU':'ES')+')')+'<div class="machine"><table class="ftable"><tr><th>osoba</th><th>forma</th><th>wymowa</th><th>tłumaczenie</th><th></th></tr>'+rows+'</table><div class="refcard"><div class="vstatus '+(v.reg?'reg':'irr')+'">'+(v.reg?'✓ regularny — '+esc(v.type):'△ '+esc(v.type)+' — formy na pamięć')+'</div><h4>Macierz końcówek (pionowo)</h4>'+refTable+'<div class="colorkey">Na <span class="end">kolorowo</span> część zmienna (zależna od osoby).</div></div></div></div>';}
 function viewPhrases(){const lang=state.lang,lv=lvlOf();let list=DATA[lang].phrases.slice();for(let k=2;k<=lv;k++){const d=extra(lang,k);if(d&&d.phrases)list=list.concat(d.phrases);}return '<div class="view"><div class="head"><div class="eyebrow">05 · Bloki · zakres LVL 1–'+lv+'</div><h1>Zwroty codzienne</h1></div><div class="note">Gotowe „chunki” — 🔊 i powtórz na głos.</div>'+readbar('Przesłuchaj stronę (PL + '+(lang==='ru'?'RU':'ES')+')')+tileGrid(list)+'</div>';}
-function viewSentences(){const lang=state.lang,lv=lvlOf();let groups=Array.from({length:lv},(_,i)=>levelSentences(lang,i+1)).flat();let g=groups.map(gr=>'<div class="sgroup"><h3><span class="tick"></span>'+gr.group+'</h3>'+gr.items.map(s=>'<div class="sent">'+sayBtn(s[0])+'<div class="body"><div class="t">'+esc(s[0])+'</div><div class="f">'+esc(s[1])+'</div><div class="p">'+esc(s[2])+'</div></div></div>').join('')+'</div>').join('');return '<div class="view"><div class="head"><div class="eyebrow">06 · Komunikacja · zakres LVL 1–'+lv+'</div><h1>Zdania na co dzień</h1></div><div class="note"><b>Serce poziomu komunikatywnego.</b> Ucz się całych zdań i mów na głos.</div>'+readbar('Przesłuchaj wszystkie (PL + '+(lang==='ru'?'RU':'ES')+')')+g+'</div>';}
+function viewSentences(){const lang=state.lang,lv=lvlOf();let groups=Array.from({length:lv},(_,i)=>levelSentences(lang,i+1)).flat();let g=groups.map(gr=>'<div class="sgroup"><h3><span class="tick"></span>'+gr.group+'</h3>'+gr.items.map(s=>'<div class="sent">'+sayBtn(s[0])+'<div class="body"><div class="t">'+esc(s[0])+'</div>'+phoneticLine(s[0],s[1],'f')+'<div class="p">'+esc(s[2])+'</div></div></div>').join('')+'</div>').join('');return '<div class="view"><div class="head"><div class="eyebrow">06 · Komunikacja · zakres LVL 1–'+lv+'</div><h1>Zdania na co dzień</h1></div><div class="note"><b>Serce poziomu komunikatywnego.</b> Ucz się całych zdań i mów na głos.</div>'+readbar('Przesłuchaj wszystkie (PL + '+(lang==='ru'?'RU':'ES')+')')+g+'</div>';}
 function vocabCats(lang){let out=[];Object.keys(DATA[lang].vocab).forEach(c=>out.push({name:c,lvl:1,items:DATA[lang].vocab[c]}));for(let k=2;k<=AVAIL_LEVELS;k++){const d=extra(lang,k);if(d&&d.vocab)Object.keys(d.vocab).forEach(c=>out.push({name:c,lvl:k,items:d.vocab[c]}));}return out;}
 function viewVocab(){const lang=state.lang,lv=lvlOf();const cats=vocabCats(lang).filter(c=>c.lvl<=lv);if(!state.vocabCat||!cats.find(c=>c.name===state.vocabCat))state.vocabCat=cats[0].name;const picker=cats.map(c=>'<button class="'+(c.name===state.vocabCat?'active':'')+'" data-cat="'+esc(c.name)+'">'+esc(c.name)+(c.lvl>1?' ·L'+c.lvl:'')+'</button>').join('');const cur=cats.find(c=>c.name===state.vocabCat);return '<div class="view"><div class="head"><div class="eyebrow">Dane · zakres LVL 1–'+lv+'</div><h1>Słownictwo tematyczne</h1></div><div class="verbpick">'+picker+'</div>'+readbar('Przesłuchaj „'+state.vocabCat+'” (PL + '+(lang==='ru'?'RU':'ES')+')')+tileGrid(cur.items)+'</div>';}
 
@@ -1178,7 +1317,7 @@ function viewGen(){const d=DATA[state.lang];if(!state.gen)newGen();const g=state
     +'<div class="refcard" style="margin-top:18px"><h4>'+esc(d.grammar.title)+'</h4><div style="font-size:14px;color:var(--ink)">'+d.grammar.body+'</div></div></div>';
 }
 
-function viewCards(){if(!state.fcDeck.length){state.fcDeck=shuffle(fullDeck(state.lang));state.fcIdx=0;state.fcFlip=false;}const c=state.fcDeck[state.fcIdx],known=state.known[state.lang].has(c.t);return '<div class="view"><div class="head"><div class="eyebrow">09 · Aktywne przywoływanie</div><h1>Fiszki</h1></div><div class="note">Zobacz znaczenie, <b>przypomnij sobie</b> słowo, odwróć kartę.</div><div class="fc-stage"><div class="flashcard '+(state.fcFlip?'flip':'')+'" id="flashcard"><div class="fc-inner"><div class="fc-face"><span class="lbl">polski</span>'+(known?'<span class="known-tag">✓ opanowane</span>':'')+'<div><div class="big">'+esc(c.p)+'</div><div class="sub">kliknij, aby odwrócić</div></div></div><div class="fc-face fc-back"><span class="lbl">'+DATA[state.lang].name+'</span><div><div class="big">'+esc(c.t)+'</div><div class="fon">['+esc(c.f)+']</div><div class="sub">'+sayBtn(c.t)+' posłuchaj</div></div></div></div></div></div><div class="fc-ctrl"><button class="btn" id="fcPrev">←</button><button class="btn ok" id="fcKnown">✓ Umiem to</button><button class="btn" id="fcRepeat">✗ Nie pamiętam</button><button class="btn" id="fcNext">→</button></div><div class="fc-ctrl"><span class="counter">'+(state.fcIdx+1)+' / '+state.fcDeck.length+'</span><button class="btn" id="fcShuffle">🔀 Przetasuj</button></div></div>';}
+function viewCards(){if(!state.fcDeck.length){state.fcDeck=shuffle(fullDeck(state.lang));state.fcIdx=0;state.fcFlip=false;}const c=state.fcDeck[state.fcIdx],known=state.known[state.lang].has(c.t);return '<div class="view"><div class="head"><div class="eyebrow">'+(state.lang==='ru'?'01':'09')+' · Aktywne przywoływanie</div><h1>Fiszki</h1></div><div class="note">Zobacz znaczenie, <b>przypomnij sobie</b> słowo, odwróć kartę.'+(state.lang==='ru'?' Wymowa jest przybliżona. Podkreślenie oznacza akcent.':'')+'</div><div class="fc-stage"><div class="flashcard '+(state.fcFlip?'flip':'')+'" id="flashcard"><div class="fc-inner"><div class="fc-face"><span class="lbl">polski</span>'+(known?'<span class="known-tag">✓ opanowane</span>':'')+'<div><div class="big">'+esc(c.p)+'</div><div class="sub">kliknij, aby odwrócić</div></div></div><div class="fc-face fc-back"><span class="lbl">'+DATA[state.lang].name+'</span><div><div class="big">'+esc(c.t)+'</div>'+phoneticLine(c.t,'['+c.f+']','fon')+'<div class="sub">'+sayBtn(c.t)+' posłuchaj</div></div></div></div></div></div><div class="fc-ctrl"><button class="btn" id="fcPrev">←</button><button class="btn ok" id="fcKnown">✓ Umiem to</button><button class="btn" id="fcRepeat">✗ Nie pamiętam</button><button class="btn" id="fcNext">→</button></div><div class="fc-ctrl"><span class="counter">'+(state.fcIdx+1)+' / '+state.fcDeck.length+'</span><button class="btn" id="fcShuffle">🔀 Przetasuj</button></div></div>';}
 
 /* ---- Pisownia ---- */
 function viewSpell(){if(!state.spellDeck.length){state.spellDeck=shuffle(shortDeck(state.lang));state.spellIdx=0;}const item=state.spellDeck[state.spellIdx],d=DATA[state.lang];const keys=d.keys.map(k=>'<button data-k="'+esc(k)+'">'+esc(k)+'</button>').join('')+'<button class="util" data-k=" ">spacja</button><button class="util" id="spBack">⌫</button><button class="util" id="spClear">wyczyść</button>';return '<div class="view"><div class="head"><div class="eyebrow">12 · Pisownia (wsparcie)</div><h1>Sprawdź pisownię</h1></div><div class="note"><b>Priorytet to mowa</b> — to lekki dodatek. Zobacz polskie słowo, posłuchaj i wpisz je w języku docelowym.'+(state.lang==='ru'?' Masz klawiaturę cyrylicy poniżej.':'')+'</div><div class="spell"><div class="spell-card"><div class="prompt">'+esc(item.p)+'</div><div class="promptsub">napisz po '+(state.lang==='ru'?'rosyjsku':'hiszpańsku')+' · '+sayBtn(item.t)+'</div><div class="hintline" id="spHint"></div><input id="spellInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="tu wpisz..."><div class="keys" id="spKeys">'+keys+'</div><div class="spell-ctrl"><button class="btn primary" id="spCheck">Sprawdź</button><button class="btn" id="spReveal">Podpowiedź</button><button class="btn" id="spNext">Następne ▸</button></div><div id="spResult"></div><div class="sessline">Ta sesja: '+state.spellSession.ok+' / '+state.spellSession.done+' poprawnych</div></div></div></div>';}
@@ -1214,7 +1353,7 @@ function buildRead(){
 const d=DATA[state.lang],lang=state.lang,lv=lvlOf(),tl=TL(),pl=PL();let s=[];if(state.tab==='alpha'){d.alphabet.forEach(a=>{const say=(state.lang==='ru')?ruLetterSay(ruLow(a[0])):(a[3]||a[0]);if(say)s.push({t:say,lang:tl});});}else if(state.tab==='numbers'){d.numbers.forEach(n=>s.push({t:n[0],lang:tl}));}else if(state.tab==='pron'){d.pronouns.forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});});}else if(state.tab==='phrases'){let ph=d.phrases.slice();for(let k=2;k<=lv;k++){const e=extra(lang,k);if(e&&e.phrases)ph=ph.concat(e.phrases);}ph.forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});});}else if(state.tab==='sentences'){let gr=d.sentences.slice();for(let k=2;k<=lv;k++){const e=extra(lang,k);if(e&&e.sentences)gr=gr.concat(e.sentences);}gr.forEach(g=>g.items.forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});}));}else if(state.tab==='vocab'){const cur=vocabCats(lang).find(c=>c.name===state.vocabCat);(cur?cur.items:[]).forEach(r=>{s.push({t:r[0],lang:tl});s.push({t:r[2],lang:pl});});}else if(state.tab==='verbs'){const v=d.verbs[state.verbIdx];s.push({t:v.inf,lang:tl});s.push({t:v.gloss,lang:pl});v.rows.forEach(r=>{s.push({t:r[1],lang:tl});s.push({t:r[3],lang:pl});});}return s;}
 
 function viewDaily(){const dy=dailyCur();const done=dy.done.filter(Boolean).length,total=DAILY_TASKS.length,pct=Math.round(done/total*100);
-  const tasks=(state.lang==='ru'?ruTasks:DAILY_TASKS).map((t,i)=>'<div class="sent"><div class="body"><div class="t">'+(t.icon||'')+' '+esc(t.label)+'</div></div><div style="display:flex;gap:6px;align-items:center"><button class="btn small" data-go="'+t.tab+'">Przejdź ▸</button><button class="btn small '+(dy.done[i]?'ok':'')+'" data-done="'+i+'">'+(dy.done[i]?'✓':'zrób')+'</button></div></div>').join('');
+  const tasks=(state.lang==='ru'?ruTasks:DAILY_TASKS).map((t,i)=>'<div class="sent"><div class="body"><div class="t">'+(t.icon||'')+' '+esc(t.label)+'</div></div><div style="display:flex;gap:6px;align-items:center"><button class="btn small" data-go="'+t.tab+'">Przejdź ▸</button><button class="btn small '+(dy.done[t.slot??i]?'ok':'')+'" data-done="'+(t.slot??i)+'">'+(dy.done[t.slot??i]?'✓':'zrób')+'</button></div></div>').join('');
   const doneMsg=done>=total?'<div class="note" style="border-left-color:var(--ok)"><b style="color:var(--ok)">✓ Sesja dnia ukończona!</b> 🔥 Seria: '+(state.streak?state.streak.count:1)+'. Wróć jutro, żeby ją podtrzymać.</div>':'';
   return '<div class="view"><div class="head"><div class="eyebrow">Plan dnia · ~' + (state.lang==="ru"?20:15) + ' min</div><h1>Sesja dnia</h1></div><div class="note">Krótka, codzienna rutyna to najskuteczniejszy sposób nauki (regularność > intensywność). Plan jest <b>osobny dla każdego języka</b> ('+(state.lang==='ru'?'rosyjski':'hiszpański')+') i resetuje się każdego dnia. Odhacz kolejne kroki.</div>'
     +'<div class="prog" style="padding:0;margin:6px 0 16px"><span class="plab">Dziś</span><span class="ptrack"><i style="width:'+pct+'%"></i></span><span class="pnum">'+done+' / '+total+'</span></div>'
@@ -1240,7 +1379,7 @@ function viewReview(){const lang=state.lang;const due=revQueue(lang);
   if(!due.length)return '<div class="view"><div class="head"><div class="eyebrow">Powtórki · SRS</div><h1>Powtórki na dziś</h1></div><div class="note">🎉 Nic na dziś! Twoje powtórki są ogarnięte. System sam przypomni Ci słowa, gdy nadejdzie ich czas (interwały: 1 → 3 → 7 → 14 → 30 dni). Wróć jutro albo poćwicz w innych zakładkach — pomyłki tam też trafią do tej kolejki.</div></div>';
   if(state.revIdx>=due.length)state.revIdx=0;const c=due[state.revIdx];const boxLab=['','🔴 box 1','🟠 box 2','🟡 box 3','🟢 box 4','🔵 box 5'][c.box]||'';
   return '<div class="view"><div class="head"><div class="eyebrow">Powtórki · SRS</div><h1>Powtórki na dziś</h1></div><div class="note"><b>'+due.length+'</b> do powtórki. „✓ Pamiętam” przesuwa słowo dalej w czasie, „✗ Nie pamiętam” zostawia je w dzisiejszej kolejce, aż je zapamiętasz. Na końcu dochodzą najczęściej mylone słowa (🔁), raz dziennie.</div>'
-    +'<div class="fc-stage"><div class="flashcard '+(state.revFlip?'flip':'')+'" id="revCard"><div class="fc-inner"><div class="fc-face"><span class="lbl">polski · '+(c.extra?'🔁 często mylone':boxLab)+'</span><div><div class="big">'+esc(c.p)+'</div><div class="sub">kliknij, aby odwrócić</div></div></div><div class="fc-face fc-back"><span class="lbl">'+DATA[lang].name+'</span><div><div class="big">'+esc(c.t)+'</div><div class="fon">['+esc(c.f)+']</div><div class="sub">'+sayBtn(c.t)+' posłuchaj</div></div></div></div></div>'
+    +'<div class="fc-stage"><div class="flashcard '+(state.revFlip?'flip':'')+'" id="revCard"><div class="fc-inner"><div class="fc-face"><span class="lbl">polski · '+(c.extra?'🔁 często mylone':boxLab)+'</span><div><div class="big">'+esc(c.p)+'</div><div class="sub">kliknij, aby odwrócić</div></div></div><div class="fc-face fc-back"><span class="lbl">'+DATA[lang].name+'</span><div><div class="big">'+esc(c.t)+'</div>'+phoneticLine(c.t,'['+c.f+']','fon')+'<div class="sub">'+sayBtn(c.t)+' posłuchaj</div></div></div></div></div>'
     +'<div class="fc-ctrl"><button class="btn ok" id="revOk">✓ Pamiętam</button><button class="btn" id="revNo">✗ Nie pamiętam</button></div><div class="fc-ctrl"><span class="counter">'+(state.revIdx+1)+' / '+due.length+'</span></div></div>';
 }
 function mwPool(lang){const lv=lvlOf();let pool=[];const add=arr=>arr.forEach(r=>{if((r[0].trim().split(/\s+/).length)>=2)pool.push({t:r[0],f:r[1],p:r[2]});});DATA[lang].sentences.forEach(g=>add(g.items));add(DATA[lang].phrases);for(let k=2;k<=lv;k++){const e=extra(lang,k);if(e){if(e.sentences)e.sentences.forEach(g=>add(g.items));if(e.phrases)add(e.phrases);}}return pool;}
@@ -1320,7 +1459,7 @@ function bind(){
   const rok=document.getElementById('revOk');if(rok)rok.onclick=()=>{const d=revQueue(state.lang);if(d.length){const it=d[Math.min(state.revIdx,d.length-1)];if(it.extra)srsExtraHit(it.t);else srsHit(it.t);state.revFlip=false;render();}};
   const rno=document.getElementById('revNo');if(rno)rno.onclick=()=>{const d=revQueue(state.lang);if(d.length){const mt=d[Math.min(state.revIdx,d.length-1)].t;srsMiss(mt);revLaterMark(mt);state.revFlip=false;render();}};
   const mp=document.getElementById('mwPlay');if(mp)mp.onclick=()=>{if(state.mw)speak(state.mw.item.t);};
-  document.querySelectorAll('[data-mw]').forEach(b=>b.onclick=()=>{const M=state.mw;if(!M||M.answered)return;M.answered=true;const chosen=M.opts[+b.dataset.mw];M.correct=(chosen===M.answer);document.querySelectorAll('#mwOpts .q-opt').forEach((o,i)=>{if(M.opts[i]===M.answer)o.classList.add('correct');else if(i===+b.dataset.mw)o.classList.add('wrong');});const fb=document.getElementById('mwFeedback');if(fb)fb.innerHTML=M.correct?'<span style="color:var(--ok);font-weight:700">✓ Dobrze!</span>':'<span style="color:var(--warn);font-weight:700">✕ Poprawnie: '+esc(M.answer)+'</span>';if(M.correct){srsHit(M.item.t);statHit('missing',true);}else{srsSoftMiss(M.item.t);statHit('missing',false);}speak(M.item.t);setTimeout(()=>{if(state.tab!=='missing'||state.mw!==M)return;newMW();render();},1500);});
+  document.querySelectorAll('[data-mw]').forEach(b=>b.onclick=()=>{const M=state.mw;if(!M||M.answered)return;M.answered=true;const chosen=M.opts[+b.dataset.mw];M.correct=(chosen===M.answer);document.querySelectorAll('#mwOpts .q-opt').forEach((o,i)=>{if(M.opts[i]===M.answer)o.classList.add('correct');else if(i===+b.dataset.mw)o.classList.add('wrong');});const fb=document.getElementById('mwFeedback');if(fb)fb.innerHTML=M.correct?'<span style="color:var(--ok);font-weight:700">✓ Dobrze!</span>':'<span style="color:var(--warn);font-weight:700">✕ Poprawnie: '+esc(M.answer)+'</span>';if(fb&&state.lang==='ru')fb.innerHTML+=ruPhonetic(M.item.t);if(M.correct){srsHit(M.item.t);statHit('missing',true);}else{srsSoftMiss(M.item.t);statHit('missing',false);}speak(M.item.t);setTimeout(()=>{if(state.tab!=='missing'||state.mw!==M)return;newMW();render();},1500);});
   const cn=document.getElementById('cnPlay');if(cn)cn.onclick=()=>{playSeq(CHINA.map(c=>({t:c[4]||c[0],lang:'zh-CN'})));};
   document.querySelectorAll('[data-zhmode]').forEach(b=>b.onclick=()=>{stopSeq();state.zhMode=b.dataset.zhmode;if(state.zhMode==='cards'){state.zhDeck=shuffle(CHINA.map((_,i)=>i));state.zhIdx=0;state.zhFlip=false;}render();});
   const zc=document.getElementById('zhCard');if(zc)zc.onclick=()=>{state.zhFlip=!state.zhFlip;render();};
