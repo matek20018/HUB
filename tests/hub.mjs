@@ -6,23 +6,24 @@ import assert from "node:assert/strict";
 const source=readFileSync("index.html","utf8").split("<script>")[1].split("</script>")[0];
 const nodes=new Map();
 function element(){
-  const children=[],selectors=new Map();
+  const children=[],selectors=new Map(),attrs=new Map();
   return {
     children,style:{setProperty(){}},classList:{toggle(){}},dataset:{},
     appendChild(child){children.push(child)},
     addEventListener(name,fn){this[name]=fn},
     querySelector(key){if(!selectors.has(key))selectors.set(key,element());return selectors.get(key)},
-    querySelectorAll(){return []},setAttribute(){},contains(){return false},
+    querySelectorAll(){return []},setAttribute(k,v){attrs.set(k,v)},getAttribute(k){return attrs.get(k)},contains(){return false},
+    showModal(){this.open=true},close(){this.open=false},
   };
 }
-const document={...element(),createElement:element,querySelector(key){
+const document={...element(),body:element(),createElement:element,querySelector(key){
   if(!nodes.has(key))nodes.set(key,element());
   return nodes.get(key);
 }};
 const noop=()=>{};
 const memory=new Map();
 const localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
-const app={assert,document,window:element(),navigator:{platform:"MacIntel",onLine:true},localStorage,sessionStorage:localStorage,
+const app={assert,document,window:{...element(),scrollTo:noop},navigator:{platform:"MacIntel",onLine:true},localStorage,sessionStorage:localStorage,
   setInterval:noop,setTimeout:noop,clearTimeout:noop,console:{warn:noop}};
 const checks=async()=>{
   current="test";
@@ -129,9 +130,9 @@ const checks=async()=>{
   assert.equal(fmtMin(90),"1 h 30 min");
   assert.equal(fmtMin(120),"2 h");
   assert.equal(fmtDuration(90),"1 min 30 s");
-  editTime(changed,d,20*60,false);
+  editValue(changed,d,20*60,false);
   addListening(35*60);
-  editTime(changed,d,15*60,true);
+  editValue(changed,d,15*60,true);
   assert.equal(totalSeconds(dayData(d),changed),4200);
   $("#toast").children.at(-1).onclick();
   assert.equal(totalSeconds(dayData(d),changed),3300);
@@ -322,6 +323,138 @@ const checks=async()=>{
   await checkWeekly();assert.equal(closed,2);
   assert.equal(weekKey(new Date(2026,11,27)),"2026-12-21");
   assert.equal(weekKey(new Date(2026,11,28)),"2026-12-28");
+
+  // Opening a week day also selects its month and chart period.
+  S={kv:{},cfg:{},session:null};
+  const monday=new Date(2024,11,30),tuesday=new Date(2024,11,31),wed=new Date(2025,0,1);
+  current="start";renderStart();
+  const week=$("#sWeek").children.slice(-7);
+  week[0].onclick();
+  assert.equal(current,"habits");
+  assert.equal(keyOf(sel),weekKey(d));
+  assert.equal(+sel,+sumRef);
+  assert.equal(view.getMonth(),sel.getMonth());
+  assert.equal(week.filter(b=>b.disabled).length,6-weekday(d));
+  openDay(monday);
+  assert.equal(keyOf(view),"2024-12-01");
+  assert.equal(keyOf(sel),"2024-12-30");
+  assert.equal(keyOf(sumRange("week",sel)[1]),"2025-01-05");
+  $("#todayBtn").onclick();
+  assert.equal(+sel,+today());
+  current="test";
+  noteEl.value="Pierwszy wiersz\nDrugi wiersz";noteEl.scrollHeight=78;
+  sel=monday;noteEl.input();noteEl.blur();
+  assert.equal(dayData(monday).note,noteEl.value);
+  assert.equal(noteEl.style.height,"80px");
+  assert.equal(highlight(dayData(monday).note,"Drugi"),"Pierwszy wiersz\n<mark>Drugi</mark> wiersz");
+
+  // Counters never feed duration or stopwatch calculations.
+  const counter=withSchedule({k:"push",kind:"count",name:"Pompki",unit:"powt.",base:100,opts:[10,20,50],from:keyOf(monday)},21,monday);
+  assert.equal(isOn(counter,tuesday),false);
+  assert.equal(isOn(counter,wed),true);
+  assert.equal(isOn(counter,new Date(2024,11,27)),false);
+  assert.equal(isOn(read,tuesday),true);
+  assert.equal(isOn(withSchedule(read,1,wed),tuesday),true);
+  const updated=withSchedule(counter,2,wed);
+  assert.equal(isOn(updated,monday),true);
+  assert.equal(isOn(updated,wed),false);
+  const restored=restoreHabit({...counter,to:keyOf(monday)},new Date(2025,0,3));
+  assert.equal(isOn(restored,wed),false);
+  assert.equal(isOn(restored,new Date(2025,0,3)),true);
+  assert.equal(parseOpts("10, 20, 20, 50",100,1000).join(","),"10,20,50");
+  assert.equal(parseOpts("1,-3",100,1000),null);
+  assert.equal(parseOpts("0",100,1000),null);
+  saveHabits([counter]);
+  watchToggle(counter);assert.equal(watch,null);
+  const card=habitEl(counter,monday,true);
+  card.querySelector(".hextra").children[0].onclick();
+  assert.equal(dayData(monday).pushCount,10);
+  assert.equal(dayData(monday).pushTotalSec,undefined);
+  assert.equal(habitSub(counter,dayData(monday)),"10 / 100 powt.");
+  editValue(counter,monday,90,true);
+  assert.equal(isDone(monday,"push"),true);
+  $("#toast").children.at(-1).onclick();
+  assert.equal(dayData(monday).pushCount,10);
+  editValue(counter,monday,120,false);
+  editValue(counter,wed,100,false);
+  const points=[monday,tuesday,wed].map(day=>summaryPoint(day,"push"));
+  assert.equal(points[0].value,120);
+  assert.equal(points[1].planned,0);
+  assert.deepEqual(periodStats(points),{pct:100,done:2,days:2,best:2});
+  assert.equal(sumTotals([monday,tuesday,wed],[counter]).push,220);
+  saveHabits([counter,read]);
+  assert.equal(summaryPoint(monday,"").value,50);
+  moveHabit("push","read");
+  assert.equal(habitsAll()[0].k,"read");
+  assert.equal(get("habits")[1].unit,"powt.");
+  assert.match(deltaLabel(read,35),/dl up">\+35 min/);
+  assert.match(deltaLabel(read,-15),/dl down">−15 min/);
+  assert.match(deltaLabel(read,0),/dl">0 min/);
+  assert.match(deltaLabel(counter,-10),/−10 powt\./);
+  sumFilter="push";sumRef=monday;sumMode="year";renderSummary();
+  assert.equal(($("#sumChart").innerHTML.match(/data-day=/g)||[]).length,366);
+  assert.match($("#sumChart").innerHTML,/30 grudnia · 120 powt\./);
+  assert.match($("#sumFull").innerHTML,/1\/1/);
+  assert.equal(keyOf(sumShift("year",monday,1)),"2025-01-01");
+  sumMode="month";renderSummary();
+  assert.equal(($("#sumChart").innerHTML.match(/data-day=/g)||[]).length,31);
+  sumMode="week";renderSummary();
+  assert.match($("#sumBars").innerHTML,/220 powt\./);
+  assert.doesNotMatch($("#sumBars").innerHTML,/względem|Czytanie/);
+  assert.equal(($("#sumChart").innerHTML.match(/data-day=/g)||[]).length,7);
+  // A day off neither consumes a shield nor breaks an individual or full-day streak.
+  const last=new Date(d);last.setDate(last.getDate()-7);
+  const weeklyHabit=withSchedule({...counter,from:keyOf(last)},1<<weekday(d),last);
+  S.kv={};saveHabits([weeklyHabit]);
+  editValue(weeklyHabit,last,100,false);editValue(weeklyHabit,d,100,false);
+  assert.equal(habitStreak(weeklyHabit),2);
+  assert.equal(streakInfo().cur,2);
+  assert.equal(streakInfo().shields.size,0);
+  current="start";renderStart();
+  assert.match($("#sYear").innerHTML,/powt\./);
+  assert.doesNotMatch($("#sYear").innerHTML,/ min/);
+  current="test";
+  saveHabits([changeGoal(weeklyHabit,150)]);
+  assert.equal(isDone(d,"push"),false);
+  assert.equal(isDone(last,"push"),true);
+  assert.equal(dayData(d).pushCount,100);
+  assert.equal(dayData(d).pushTotalSec,undefined);
+  const overnight=withSchedule(read,1,monday);
+  saveHabits([overnight]);
+  const w=pausedWatch({k:"read",start:+tuesday-5000,parts:{}},+tuesday+20000);
+  assert.equal(watchSeconds(w),5);
+  assert.equal(w.parts[keyOf(tuesday)],undefined);
+
+  // Submit the same form used for adding and updating a habit.
+  current="test";S.kv={};
+  const choices=(n,on)=>Array.from({length:n},(_,i)=>{
+    const button=document.createElement("button");
+    button.setAttribute("aria-pressed",String(on.includes(i)));return button;
+  });
+  openEditor(null);
+  $("#editType").value="count";syncType();
+  $("#editName").value="Pompki";$("#editGoal").valueAsNumber=100;
+  $("#editUnit").value="powt.";$("#editSteps").value="10, 20, 50";
+  $("#editDays").children=choices(7,[]);
+  $("#editColors").children=choices(6,[3]);
+  const submit=()=>form.onsubmit({preventDefault(){}});
+  submit();assert.equal(editor.open,true);
+  assert.equal(habitsAll().length,3);
+  $("#editDays").children=choices(7,[0,2,4]);
+  submit();assert.equal(editor.open,false);
+  const added=habitsAll().at(-1);
+  assert.equal(added.kind,"count");assert.equal(added.c,3);
+  assert.equal(added.opts.join(","),"10,20,50");
+  assert.equal(scheduleOn(added,d),21);
+  assert.equal(added.unit,"powt.");
+  assert.equal(isOn(added,y),false);
+  assert.equal(JSON.parse(localStorage.getItem(LSK)).kv.habits.v.at(-1).k,added.k);
+  openEditor(added);
+  assert.equal($("#editType").disabled,true);
+  $("#editGoal").valueAsNumber=200;
+  submit();
+  assert.equal(habitsAll().at(-1).base,200);
+  assert.equal(habitsAll().length,4);
 };
 await runInNewContext(source.split("/* ================= boot")[0]+"\n("+checks.toString()+")()",app);
 console.log("HUB OK");
