@@ -26,6 +26,31 @@ const app={assert,document,window:element(),navigator:{platform:"MacIntel",onLin
   setInterval:noop,setTimeout:noop,clearTimeout:noop,console:{warn:noop}};
 const checks=async()=>{
   current="test";
+  {
+    const a={daily:{ru:{date:"2026-12-29",done:[true,false],counts:{build:6,forms:2}}}};
+    const b={daily:{ru:{date:"2026-12-29",done:[false,true],counts:{forms:5,listen:3}}}};
+    const synced=mergeLango(a,b);
+    assert.deepEqual(synced.daily.ru.counts,{build:6,forms:5,listen:3});
+    assert.deepEqual(synced.daily.ru.done,[true,true]);
+    assert.deepEqual(mergeLango(b,a).daily.ru,synced.daily.ru);
+    assert.deepEqual(mergeLango(a,synced).daily.ru,synced.daily.ru);
+    b.daily.ru.date="2026-12-30";
+    assert.deepEqual(mergeLango(b,a).daily.ru,b.daily.ru);
+  }
+  {
+    const a={srs:{ru:{a:{hits:2,box:2,manual:true,practiced:4}}},ruPrefs:{forms:2}};
+    const b={srs:{ru:{a:{hits:3,box:0,manual:false,practiced:5},b:{box:5},old:{due:0,archived:true}},es:{c:{box:4}}},ruPrefs:{listen:3}};
+    for(const v of [mergeLango(a,b),mergeLango(b,a)]){
+      assert.equal(v.srs.ru.a.manual,true);
+      assert.equal(v.srs.ru.a.practiced,5);
+      assert.equal(v.srs.ru.a.box,0);
+      assert.deepEqual(v.ruPrefs,{forms:2,listen:3});
+      S.kv.lango={v};
+      assert.equal(langoSummary().mastered,2);
+      assert.equal(langoSummary().due,0);
+      delete S.kv.lango;
+    }
+  }
   const d=today(),day="h:"+keyOf(d),y=new Date(d);
   y.setDate(y.getDate()-1);
   const read=habitsOn(d)[0];

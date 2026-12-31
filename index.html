@@ -1037,17 +1037,27 @@ function keysOf(...os){return [...new Set(os.flatMap(o=>Object.keys(o||{})))]}
 function mergeLango(a,b){ // b is the newer one: it wins on everything that can't be merged
   if(!a||typeof a!=="object")return b;if(!b||typeof b!=="object")return a;
   const o=Object.assign({},a,b);
+  if(a.ruPrefs||b.ruPrefs)o.ruPrefs={...a.ruPrefs,...b.ruPrefs};
   if(a.srs||b.srs){o.srs={};keysOf(a.srs,b.srs).forEach(l=>{const A=(a.srs||{})[l]||{},B=(b.srs||{})[l]||{},r={};
     keysOf(A,B).forEach(w=>{const x=A[w],y=B[w];if(!x){r[w]=y;return}if(!y){r[w]=x;return}
-      const nx=(x.hits||0)+(x.misses||0),ny=(y.hits||0)+(y.misses||0);r[w]=ny>nx?y:nx>ny?x:((y.due||0)>=(x.due||0)?y:x)});o.srs[l]=r})}
+      const nx=(x.hits||0)+(x.misses||0),ny=(y.hits||0)+(y.misses||0);r[w]=ny>nx?y:nx>ny?x:((y.due||0)>=(x.due||0)?y:x);
+      if(l==="ru"&&(x.manual!=null||y.manual!=null))r[w]={...r[w],manual:!!(x.manual||y.manual),practiced:Math.max(x.practiced||0,y.practiced||0)};
+    });o.srs[l]=r})}
   if(a.stats||b.stats){o.stats={};keysOf(a.stats,b.stats).forEach(l=>{const A=(a.stats||{})[l]||{},B=(b.stats||{})[l]||{},r={};
     keysOf(A,B).forEach(m=>{const x=A[m],y=B[m];r[m]=!x?y:!y?x:(((y.n||0)>=(x.n||0))?y:x)});o.stats[l]=r})}
   ["known","hard"].forEach(f=>{if(a[f]||b[f]){o[f]={};keysOf(a[f],b[f]).forEach(l=>{
     let s=[...new Set([...(((a[f]||{})[l])||[]),...(((b[f]||{})[l])||[])])];
-    if(f==="known"&&o.srs&&o.srs[l])s=s.filter(w=>!o.srs[l][w]||o.srs[l][w].box>=4);o[f][l]=s})}});
+    if(l!=="ru"&&f==="known"&&o.srs&&o.srs[l])s=s.filter(w=>!o.srs[l][w]||o.srs[l][w].box>=4);o[f][l]=s})}});
   if(a.daily||b.daily){o.daily={};keysOf(a.daily,b.daily).forEach(l=>{const x=(a.daily||{})[l],y=(b.daily||{})[l];
     if(!x||!y){o.daily[l]=y||x;return}if(x.date!==y.date){o.daily[l]=(x.date||"")>(y.date||"")?x:y;return}
-    o.daily[l]={date:y.date,done:(y.done||[]).map((v,i)=>!!(v||(x.done||[])[i]))}})}
+    const day={date:y.date,done:(y.done||[]).map((v,i)=>!!(v||(x.done||[])[i]))};
+    if(x.counts||y.counts){
+      day.counts={};
+      for(const task of keysOf(x.counts,y.counts))
+        day.counts[task]=Math.max(x.counts?.[task]||0,y.counts?.[task]||0);
+    }
+    o.daily[l]=day;
+  })}
   if(a.streak&&b.streak){const x=a.streak,y=b.streak;const s=(x.date||"")>(y.date||"")?x:(y.date||"")>(x.date||"")?y:(((y.count||0)>=(x.count||0))?y:x);
     o.streak=Object.assign({},s,{best:Math.max(x.best||0,y.best||0,s.count||0)})}
   if(a.race||b.race){o.race=Object.assign({},a.race,b.race);keysOf(a.race).forEach(k=>{o.race[k]=Math.max(a.race[k]||0,(b.race||{})[k]||0)})}
@@ -1077,7 +1087,7 @@ $("#langoBanner").onclick=reloadLango;
 $("#langoFrame").addEventListener("load",()=>{markLangAct();try{const doc=$("#langoFrame").contentDocument;["pointerdown","keydown","touchstart","input","scroll"].forEach(ev=>doc.addEventListener(ev,markLangAct,{passive:true,capture:true}))}catch(e){}});
 function langoSummary(){
   const v=get("lango");if(!v)return null;const td=Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);let due=0,mastered=0;
-  ["ru","es"].forEach(l=>{const s=v.srs&&v.srs[l];if(s)Object.values(s).forEach(e=>{if(!e)return;if(e.due<=td)due++;if(e.box>=4)mastered++})});
+  ["ru","es"].forEach(l=>{const s=v.srs&&v.srs[l];if(s)Object.values(s).forEach(e=>{if(!e||e.archived)return;if(e.due<=td)due++;if(l==="ru"?e.manual:e.box>=4)mastered++})});
   let st=0;if(v.streak&&v.streak.date){const y=today();y.setDate(y.getDate()-1);if(v.streak.date===keyOf(today())||v.streak.date===keyOf(y))st=v.streak.count||0}
   return{due,mastered,streak:st};
 }
