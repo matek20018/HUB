@@ -1037,6 +1037,10 @@ function keysOf(...os){return [...new Set(os.flatMap(o=>Object.keys(o||{})))]}
 function mergeLango(a,b){ // b is the newer one: it wins on everything that can't be merged
   if(!a||typeof a!=="object")return b;if(!b||typeof b!=="object")return a;
   const o=Object.assign({},a,b);
+  if(a.ruActivity||b.ruActivity){
+    const days=keysOf(a.ruActivity,b.ruActivity).sort().slice(-30);
+    o.ruActivity=Object.fromEntries(days.map(d=>[d,Math.max(a.ruActivity?.[d]||0,b.ruActivity?.[d]||0)]));
+  }
   if(a.ruPrefs||b.ruPrefs)o.ruPrefs={...a.ruPrefs,...b.ruPrefs};
   if(a.srs||b.srs){o.srs={};keysOf(a.srs,b.srs).forEach(l=>{const A=(a.srs||{})[l]||{},B=(b.srs||{})[l]||{},r={};
     keysOf(A,B).forEach(w=>{const x=A[w],y=B[w];if(!x){r[w]=y;return}if(!y){r[w]=x;return}

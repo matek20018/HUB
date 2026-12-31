@@ -19,6 +19,20 @@ const checks=()=>{
   const main=document.getElementById("main");
   assert.equal(state.tab,"daily");
   assert.match(main.innerHTML,/Sesja dnia/);
+  const date=todayStr(),activity=()=>loadStore().ruActivity?.[date]||0;
+  const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return todayStr(d)};
+  const legacy={daily:{ru:{date:ago(1),counts:{cards:10,build:2}}}};
+  assert.deepEqual(ruHistory(legacy),{[ago(1)]:12});
+  assert.deepEqual(ruHistory({...legacy,ruActivity:{[ago(30)]:5,[ago(29)]:3,[ago(1)]:17}}),{[ago(29)]:3,[ago(1)]:17});
+  openTab('stats');
+  assert.equal(activity(),0);
+  assert.match(main.innerHTML,/Brak ocen/);
+  assert.match(main.innerHTML,/Dziś · Brak zapisów/);
+  assert.equal(main.innerHTML.match(/class="ru-ring"/g).length,3);
+  assert.equal(main.innerHTML.match(/class="ru-bar"/g).length,ruLibrary.size+Object.keys(ruLabels).length);
+  assert.equal(main.innerHTML.match(/<button data-heat/g).length,30);
+  assert.doesNotMatch(main.innerHTML,/NaN|Infinity|undefined/);
+  assert.equal(ruPct(4,5),'80%');assert.equal(ruPct(0,0),'—');
   const ruTabs=sections().flatMap(s=>s.tabs);
   for(const id of ["guide","missing","errors","review"])assert(!ruTabs.includes(id));
   const select=(id,data)=>document.getElementById(id).click({target:{closest:()=>({dataset:data})}});
@@ -164,6 +178,7 @@ const checks=()=>{
   assert(q.gap.includes("ид___"));
   assert(q.opts.includes("ёшь")&&q.opts.includes("у"));
   ruAction("answer:"+q.opts.findIndex(w=>w!==q.answer));
+  const afterAnswer=activity();
   const wrong=q.key;
   const t=sentence(q.s);
   assert.equal(state.srs.ru[t].source,wrong);
@@ -174,7 +189,9 @@ const checks=()=>{
   assert.equal(ruUI.card.p,sentence(q.p));
   assert.equal(ruCount('cards'),0);
   ruAction("remember");assert.equal(ruCount('cards'),0); // bez odwrócenia karty
+  assert.equal(activity(),afterAnswer);
   ruAction("flip");ruAction("again");assert.equal(ruCount('cards'),1);
+  assert.equal(activity(),afterAnswer+1);
   for(let j=0;j<2;j++){
     assert.notEqual(ruUI.card.t,t);
     ruAction("flip");ruAction("remember");
@@ -238,6 +255,7 @@ const checks=()=>{
   openTab('daily');
   assert.deepEqual(ruTasks.map(t=>t[0]),['cards','build','forms','listen']);
   assert.equal(ruNext()[0],'cards');
+  const beforeSession=activity();
   ruAction("step:cards");
   for(let j=0;j<15;j++){ruAction('flip');ruAction('remember');}
   assert(ruUI.finished);
@@ -265,6 +283,20 @@ const checks=()=>{
     }
   }
   assert.equal(ruNext(),undefined);
+  assert.equal(activity(),beforeSession+35);
+  openTab('stats');
+  assert.match(main.innerHTML,/data-heat="4" aria-pressed="true"/);
+  assert(main.innerHTML.includes('Dziś · '+activity()+' '));
+  assert(main.innerHTML.includes('Spójniki</span><small>'));
+  assert.equal(ruHistory(loadStore())[date],beforeSession+35);
+  const saved=state.stats.ru;
+  state.stats.ru={read:{recent:[true,true,true,true,false]},listen:{recent:[false,false,true]},tiles:{recent:[true,true,false]}};
+  const chart=ruStats();
+  assert.match(chart,/--tone:var\(--ok\);--pct:80%/);
+  assert.match(chart,/--tone:var\(--warn\);--pct:33/);
+  assert.match(chart,/--tone:var\(--gold\);--pct:66/);
+  assert.match(chart,/7 \/ 11 odp/);
+  state.stats.ru=saved;
   assert.deepEqual(loadStore().daily.ru.counts,{cards:15,build:10,forms:5,listen:5});
   openTab("daily");assert.match(main.innerHTML,/Sesja ukończona/);
   state.daily.ru.date="2001-01-01";

@@ -38,6 +38,15 @@ const checks=async()=>{
     assert.deepEqual(mergeLango(b,a).daily.ru,b.daily.ru);
   }
   {
+    const a={ruActivity:{"2026-12-29":7,"2026-12-30":16}};
+    const b={ruActivity:{"2026-12-30":9,"2026-12-31":35}};
+    const synced=mergeLango(a,b);
+    assert.deepEqual(synced.ruActivity,{"2026-12-29":7,"2026-12-30":16,"2026-12-31":35});
+    assert.deepEqual(mergeLango(b,a),synced);
+    assert.deepEqual(mergeLango(synced,a),synced);
+    assert.deepEqual(mergeLango({},a),a);
+  }
+  {
     const a={srs:{ru:{a:{hits:2,box:2,manual:true,practiced:4}}},ruPrefs:{forms:2}};
     const b={srs:{ru:{a:{hits:3,box:0,manual:false,practiced:5},b:{box:5},old:{due:0,archived:true}},es:{c:{box:4}}},ruPrefs:{listen:3}};
     for(const v of [mergeLango(a,b),mergeLango(b,a)]){
