@@ -582,7 +582,7 @@ function toast(text,undo){
    kv: key -> {v: value, t: changed-at ms, d: 1 if not yet sent}
    keys: "h:YYYY-MM-DD" day of habits · "settings" · "lango" · "ab:<bookId>" audiobook position */
 const LSK="hub_v1";
-let S={kv:{},cursor:null,session:null,cfg:{},langoScore:null,lastSync:0};
+let S={kv:{},cursor:null,session:null,cfg:{},lastSync:0};
 try{const v=JSON.parse(localStorage.getItem(LSK)||"null");if(v)S=Object.assign(S,v)}catch(e){}
 function saveLocal(){try{localStorage.setItem(LSK,JSON.stringify(S));return true}catch(e){toast("Brak miejsca w pamięci przeglądarki");return false}}
 function get(k){const e=S.kv[k];return e?e.v:undefined}
@@ -1236,15 +1236,21 @@ function autoTick(k,secField,sec){
   return patchDay(d,p,true);
 }
 function addListening(sec){return autoTick("read","abSec",sec)}
-/* Lango time: counts while Lango is on screen and you've done something in it in the last 90 s */
-let langAcc=0,langAct=0;
-function markLangAct(){langAct=Date.now()}
+// Lango mierzy czas aktywności i przekazuje tylko pełne sekundy.
+let langAcc=0;
+function recordLangoSeconds(sec){
+  if(current!=="lango"||!Number.isInteger(sec)||sec<=0)return;
+  langAcc+=sec;
+  if(langAcc>=30)flushLang();
+}
+function pauseLang(){
+  $("#langoFrame").contentWindow?.pauseLangoTimer?.();
+  flushLang();
+}
 function flushLang(){if(langAcc>=1&&autoTick("lang","langSec",langAcc)){langAcc=0;queueSync(5000)}}
-setInterval(()=>{if(current==="lango"&&!document.hidden&&Date.now()-langAct<90000){langAcc+=5;if(langAcc>=30)flushLang()}},5000);
 
 /* ================= Lango ================= */
 const LANGO_KEY="jezyklab_v4";
-function langoScore(v){let n=0;if(!v)return 0;["ru","es"].forEach(l=>{const st=v.stats&&v.stats[l];if(st)Object.values(st).forEach(e=>n+=(e&&e.n)||0);const s=v.srs&&v.srs[l];if(s)Object.values(s).forEach(e=>n+=((e&&e.hits)||0)+((e&&e.misses)||0))});return n}
 function keysOf(...os){return [...new Set(os.flatMap(o=>Object.keys(o||{})))]}
 function mergeLango(a,b){ // b is the newer one: it wins on everything that can't be merged
   if(!a||typeof a!=="object")return b;if(!b||typeof b!=="object")return a;
@@ -1310,22 +1316,20 @@ function applyLangoToFrame(){
   const v=get("lango");if(!v)return;let cur=null;const raw=readLS();try{cur=JSON.parse(raw||"null")}catch(e){}
   if(cur&&stable(cur)===stable(v))return;
   try{localStorage.setItem(LANGO_KEY,JSON.stringify(v))}catch(e){return}
-  langoRaw=readLS();S.langoScore=langoScore(v);saveLocal();
+  langoRaw=readLS();
   if(frameReady){if(current==="lango"){langoStale=true;$("#langoBanner").hidden=false}else reloadLango()}
 }
-function reloadLango(){langoStale=false;$("#langoBanner").hidden=true;try{$("#langoFrame").contentWindow.location.reload()}catch(e){$("#langoFrame").src="lango.html"}}
+function reloadLango(){pauseLang();langoStale=false;$("#langoBanner").hidden=true;try{$("#langoFrame").contentWindow.location.reload()}catch(e){$("#langoFrame").src="lango.html"}}
 function checkLango(){ // Lango writes its progress to localStorage; pick it up
   const raw=readLS();if(raw===langoRaw||!raw)return;langoRaw=raw;
   let v;try{v=JSON.parse(raw)}catch(e){return}
   const loc=get("lango");const m=loc?mergeLango(loc,v):v;
   if(!loc||stable(m)!==stable(loc))put("lango",m);
   if(stable(m)!==stable(v)){try{localStorage.setItem(LANGO_KEY,JSON.stringify(m));langoRaw=readLS()}catch(e){}}
-  const sc=langoScore(m);if(S.langoScore!=null&&sc>S.langoScore)markLangAct();S.langoScore=sc;saveLocal();
 }
 window.addEventListener("storage",e=>{if(e.key===LANGO_KEY)checkLango()});
 setInterval(()=>{if(langoLoaded)checkLango()},3000);
 $("#langoBanner").onclick=reloadLango;
-$("#langoFrame").addEventListener("load",()=>{markLangAct();try{const doc=$("#langoFrame").contentDocument;["pointerdown","keydown","touchstart","input","scroll"].forEach(ev=>doc.addEventListener(ev,markLangAct,{passive:true,capture:true}))}catch(e){}});
 function langoSummary(){
   const v=get("lango");if(!v)return null;const td=Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);let due=0,mastered=0;
   ["ru","es"].forEach(l=>{const s=v.srs&&v.srs[l];if(s)Object.values(s).forEach(e=>{if(!e||e.archived)return;if(e.due<=td)due++;if(l==="ru"?e.manual:e.box>=4)mastered++})});
@@ -2236,7 +2240,9 @@ let current="start";
 const VIEWS=["start","habits","lango","journal","audio","settings"];
 function go(v,dir){
   flushNote();
-  if(!VIEWS.includes(v))v="start";current=v;
+  if(!VIEWS.includes(v))v="start";
+  if(current==="lango"&&v!=="lango")pauseLang();
+  current=v;
   VIEWS.forEach(x=>$("#v-"+x).hidden=x!==v);
   document.querySelectorAll("[data-v]").forEach(b=>{if(b.dataset.v===v)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   document.body.style.overflow=v==="lango"?"hidden":"";
@@ -2245,7 +2251,7 @@ function go(v,dir){
     langoLoaded=true;
     Promise.race([sync(),new Promise(r=>setTimeout(r,2500))]).then(()=>{applyLangoToFrame();langoRaw=readLS();frameReady=true;$("#langoFrame").src="lango.html"});
   }
-  if(v!=="lango"&&langoLoaded){flushLang();checkLango()}
+  if(v!=="lango"&&langoLoaded)checkLango();
   if(v!=="lango"&&langoStale)reloadLango();
   try{sessionStorage.setItem("hub_view",v)}catch(e){}
   renderAll();window.scrollTo(0,0);
@@ -2296,7 +2302,7 @@ function refreshDate(now=today()){
   return true;
 }
 function flushPending(){
-  flushNote();flushListen();flushLang();saveProgress(true);
+  flushNote();flushListen();pauseLang();saveProgress(true);
   if(langoLoaded)checkLango();
 }
 
@@ -2305,7 +2311,6 @@ function flushPending(){
   // first run: pick up Lango progress already in this browser
   const raw=readLS();
   if(raw&&!get("lango")){try{put("lango",JSON.parse(raw))}catch(e){}}
-  if(S.langoScore==null)S.langoScore=langoScore(get("lango"));
   langoRaw=readLS();
   setHH();
   let v="start";try{v=sessionStorage.getItem("hub_view")||"start"}catch(e){}

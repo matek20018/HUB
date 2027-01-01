@@ -114,7 +114,15 @@ const checks=async()=>{
   assert.equal(minutesOf(dayData(d),changed),15);
   setDay(d,timeEntry(changed,0*60));
   addListening(18*60);
-  autoTick("lang","langSec",8*60);
+  current="start";recordLangoSeconds(5);assert.equal(langAcc,0);
+  current="lango";recordLangoSeconds(29);
+  assert.equal(langAcc,29);
+  $("#langoFrame").contentWindow={pauseLangoTimer(){recordLangoSeconds(2)}};
+  pauseLang();
+  assert.equal(dayData(d).langSec,31);assert.equal(langAcc,0);
+  delete $("#langoFrame").contentWindow;
+  recordLangoSeconds(8*60-31);
+  assert.equal(dayData(d).langSec,480);
   const partial=sumTotals([d],habitsOn(d));
   assert.equal(partial.read,18);
   assert.equal(partial.lang,8);

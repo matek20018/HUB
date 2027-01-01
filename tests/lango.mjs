@@ -19,6 +19,31 @@ const checks=()=>{
   const main=document.getElementById("main");
   assert.equal(state.tab,"daily");
   assert.match(main.innerHTML,/Sesja dnia/);
+  // Zegar nie startuje po samym wejściu do aplikacji. HUB otrzymuje ten sam czas.
+  const now=Date.now;
+  let ms=now(),credited=0,offscreen=false;
+  Date.now=()=>ms;
+  window.frameElement={id:'langoFrame',closest:()=>offscreen};
+  window.parent={recordLangoSeconds:n=>credited+=n};
+  const touch=()=>document.pointerdown({isTrusted:true});
+  ms+=70000;timerTick();assert.equal(credited,0);
+  document.click({isTrusted:false});assert.equal(timer.id,null);
+  touch();ms+=2345;timerTick();assert.equal(credited,2);
+  ms+=655;touch();ms+=80000;timerTick();
+  assert.equal(timer.id,null);assert.equal(credited,63);
+  assert.equal(document.getElementById('timer').textContent,'01:03');
+  touch();ms+=2100;document.hidden=true;document.visibilitychange();
+  ms+=100000;touch();timerTick();assert.equal(credited,65);
+  document.hidden=false;document.visibilitychange();
+  offscreen=true;touch();ms+=5000;timerTick();assert.equal(credited,65);
+  offscreen=false;touch();ms+=2900;window.blur();ms+=60000;timerTick();
+  assert.equal(credited,68);assert.equal(timer.ms,68000);
+  Date.now=now;
+  const [miss,correct]=ruCompare('я читать книгу','Я читаю книгу');
+  assert.equal(miss,'Я <u>читать</u> книгу.');
+  assert.equal(correct,'Я <u>читаю</u> книгу.');
+  assert.deepEqual(ruCompare('я книгу','Я читаю книгу'),['Я книгу.','Я <u>читаю</u> книгу.']);
+  assert.equal(ruCompare('я я читаю книгу','Я читаю книгу')[0],'Я <u>я</u> читаю книгу.');
   const date=todayStr(),activity=()=>loadStore().ruActivity?.[date]||0;
   const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return todayStr(d)};
   const legacy={daily:{ru:{date:ago(1),counts:{cards:10,build:2}}}};
@@ -263,6 +288,36 @@ const checks=()=>{
   assert.equal(loadStore().stats.ru.read.recent.length,50);
   assert(loadStore().stats.ru.read.recent.every(Boolean));
   openTab('dialogs');
+  for(const [level,size] of [[1,8],[2,11],[3,8]]){
+    openTab('dialogs');ruAction('difficulty:'+level);
+    const options=dlgPool();
+    assert.equal(options.length,size);
+    for(const id of options){
+      main.onchange({target:{dataset:{ruSelect:'dialog'},value:String(id)}});
+      assert.equal(state.dlg.di,id);
+      assert.equal(state.dlg.node,1);
+      assert(main.innerHTML.includes(DLG.ru[id].title));
+      const rows=DLG.ru[id].n;
+      const walk=(i,path=[])=>{
+        if(i===-1)return;
+        assert(rows[i]&&!path.includes(i),'Błąd w dialogu '+id+' przy '+i);
+        const r=rows[i],choices=r[0]==='y'?r[1]:[r.slice(1)];
+        if(r[0]==='y'){
+          assert(choices.some(x=>x[3]==='x'));
+          assert(ruSource('dialog.'+id+'.'+i));
+        }
+        for(const [s,f,p,next] of choices){
+          assert(s&&f&&p);
+          assert.doesNotMatch(f,/[а-яё]/i);
+          if(next!=='x')walk(next,[...path,i]);
+        }
+      };
+      walk(0);
+    }
+    const prev=state.dlg.di;
+    main.onchange({target:{dataset:{ruSelect:'dialog'},value:''}});
+    assert.notEqual(state.dlg.di,prev);assert(options.includes(state.dlg.di));
+  }
   const dialog=state.dlg,opts=DLG.ru[dialog.di].n[dialog.node][1];
   const key='dialog.'+dialog.di+'.'+dialog.node;
   assert(!dlgChoose(opts.findIndex(o=>o[3]==='x')));
@@ -282,8 +337,12 @@ const checks=()=>{
   state.vocabCat='Spójniki';openTab('vocab');ruAction('categoryCards');
   assert.equal(ruUI.card.t,b.t);
   assert.match(main.innerHTML,/Do potwierdzenia/);
+  assert.match(main.innerHTML,/Opanowane<\/span><small>1 \/ 10<\/small><strong>10%/);
   ruAction('flip');ruAction('remember');
   assert.equal(ruTotal().split(' ')[0],'2');
+  assert.match(main.innerHTML,/Opanowane<\/span><small>2 \/ 10<\/small><strong>20%/);
+  ruAction('undo');assert.match(main.innerHTML,/Opanowane<\/span><small>1 \/ 10/);
+  ruAction('remember');
   assert.equal(state.srs.ru[b.t].due,todayDay()+10);
   for(let i=0;i<3;i++){
     assert(ruDeck().some(c=>c.t===ruUI.card.t));
@@ -374,10 +433,44 @@ const checks=()=>{
   assert.match(main.innerHTML,/Chiński/);
   state.zhMode="cards";render();
   assert.equal(state.zhDeck.length,CHINA.length);
+  select('langToggle',{l:'ru'});
+  openTab('gen');main.offsetTop=80;
+  for(const mode of Object.keys(ruModes)){
+    const start=spoken.length;
+    ruAction('mode:'+mode);
+    const q=ruUI.q;
+    if(mode==='listen'){
+      assert.equal(spoken.length,start+1);
+      assert.equal(spoken.at(-1).text,sentence(q.s));
+      ruAction('show');render();assert.equal(spoken.length,start+1);
+      ruAction('play');assert.equal(spoken.length,start+2);
+    }
+    window.scrollY=145;
+    if(q.words){
+      const wrong=q.bank.findIndex(w=>!q.words.includes(w));
+      assert(wrong>=0);
+      ruAction('tile:'+wrong);ruAction('check');
+      assert(main.innerHTML.includes(esc(sentence(q.bank[wrong]))));
+    }else ruAction('answer:'+q.opts.findIndex(x=>x!==q.answer));
+    assert(q.done&&!q.ok);
+    assert.match(main.innerHTML,/Twoja odpowiedź.*Poprawna odpowiedź/s);
+    assert.match(main.innerHTML,/<u>/);
+    assert.equal(window.scrollY,145);
+    assert.equal(main.style.minHeight,'775px');
+    assert(ruDue().some(c=>c.t===sentence(q.s)));
+    const n=spoken.length;
+    ruAction('next');
+    assert.equal(spoken.length,n+Number(mode==='listen'));
+    if(mode==='listen')assert.equal(spoken.at(-1).text,sentence(ruUI.q.s));
+  }
+
 };
+const appSpoken=[];
 runInNewContext(source+"\n("+checks.toString()+")()",{
-  document,window:{scrollTo:noop},assert,requestAnimationFrame:fn=>fn(),
+  document,window:{...element(),scrollY:0,innerHeight:710,scrollTo(pos,y){this.scrollY=y??pos.top}},assert,requestAnimationFrame:fn=>fn(),
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
+  spoken:appSpoken,SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
+  speechSynthesis:{cancel:noop,speak(u){this.last=u;appSpoken.push(u)}},appSpoken,
   setInterval:()=>1,clearInterval:noop,setTimeout:noop,
 });
 console.log("Lango OK");

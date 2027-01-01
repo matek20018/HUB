@@ -258,6 +258,12 @@
   .flashcard:has(.ru-phon) .fc-inner{display:grid;height:auto;min-height:250px}
   .flashcard:has(.ru-phon) .fc-face{grid-area:1/1;position:relative;padding:38px 16px 18px;overflow-wrap:anywhere}
   @media(max-width:640px){.flashcard:has(.ru-phon) .big{font-size:22px}}
+  .ru-cards .ru-bar{margin:12px 0;font-size:14px}
+  .ru-cards .ru-bar i{height:5px}
+  .ru-exercise{overflow-anchor:none}
+  .result .correct u{color:var(--ok);text-underline-offset:3px}
+  .result .ru-miss{margin-bottom:12px}
+  .result .ru-miss u{color:var(--warn)}
   .ru-cards{max-width:500px;margin:auto}
   .ru-options{display:flex;gap:10px}
   .ru-options label{display:grid;gap:3px;flex:1;min-width:0;margin-bottom:0}
@@ -316,7 +322,7 @@
 <body>
 <header>
   <div class="row-top">
-    <div class="timer" title="Czas tej sesji. Minimalizacja zeruje licznik."><span class="ic">⏱</span><span class="lab">sesja</span><span id="timer">00:00</span></div>
+    <div class="timer" title="Czas aktywnej nauki. Pauza po 60 sekundach bezczynności."><span class="ic">⏱</span><span class="lab">sesja</span><span id="timer">00:00</span></div>
     <div class="streak" id="streak" title="Seria dni z nauką">🔥 0 dni</div>
     <div class="streak" id="lvl" title="Zakres materiału"></div>
     <span class="logo">Lan<b>go</b></span>
@@ -471,7 +477,7 @@ y|Один кофе, пожалуйста.|adín kófie pażáłusta|Poproszę k
 m|Что-нибудь ещё?|szto-nibút' jiszczó|Coś jeszcze?|3
 y|Нет, спасибо.|niet spasíba|Nie, dziękuję.|4|Да, воду, пожалуйста.|da, wódu pażáłusta|Tak, wodę poproszę.|4|Нет, я не был здесь.|niet, ja nie był zdies'|Nie, nie byłem tutaj.|x|Да, это моё.|da, éta majó|Tak, to moje.|x
 m|С вас три евро.|s was tri jéwra|Trzy euro.|5
-y|Вот, пожалуйста.|wot pażáłusta|Proszę, oto.|-1|Вот мой паспорт.|wot moj pásport|Oto mój paszport.|x|Три часа, пожалуйста.|tri czasá, pażáłusta|Trzy godziny, proszę.|x
+y|Вот, пожалуйста.|wot pażáłusta|Proszę, oto.|-1|Можно заплатить картой?|móżna zapłatít’ kártaj|Czy mogę zapłacić kartą?|-1|У нас столик на троих.|u nas stólik na traích|Mamy stolik dla trzech osób.|x
 
 🗺️|Pytanie o drogę|1
 m|Вы заблудились?|wy zabludílis'|Zgubił się Pan?|1
@@ -532,7 +538,7 @@ y|Спасибо большое!|spasíba bal'szóje|Dziękuję bardzo!|-1|Во�
 
 💼|Spotkanie w pracy|3
 m|Добрый день! У вас встреча?|dóbryj dién', u was fstriécza|Dzień dobry! Ma Pan spotkanie?|1
-y|Да, в три часа.|da, f tri czisá|Tak, o trzeciej.|2|Да, три рубля.|da, tri rublá|Tak, trzy ruble.|x|Да, в Москву.|da, w Maskwú|Tak, do Moskwy.|x
+y|Да, в три часа.|da, f tri czisá|Tak, o trzeciej.|2|Я здесь работаю с трёх до пяти.|ja zdieś rabótaju s trioch da piatí|Pracuję tu od trzeciej do piątej.|x|Да, меня ждёт директор.|da, mienia żdiot diriéktar|Tak, czeka na mnie dyrektor.|2
 m|Как вас зовут?|kak was zawút|Jak się Pan nazywa?|3
 y|Меня зовут Иван.|miniá zawút Iwán|Nazywam się Iwan.|4|Меня ждут в три.|miniá żdut f tri|Czekają na mnie o trzeciej.|x|Я из Польши.|ja iz Pólszy|Jestem z Polski.|x
 m|Подождите минуту, пожалуйста.|padażdítie minútu pażáłusta|Proszę chwilę poczekać.|5
@@ -540,10 +546,10 @@ y|Хорошо, спасибо.|charaszó, spasíba|Dobrze, dziękuję.|-1|Хо�
 
 💳|Płatność w sklepie|3
 m|С вас пятьдесят евро.|s was pit'disiát éwra|Pięćdziesiąt euro.|1
-y|Можно картой?|móżna kártaj|Można kartą?|2|Наличными, пожалуйста.|nalícznymi pażáłusta|Gotówką proszę.|3|Можно меню?|można mieniú|Można menu?|x|Пятьдесят лет.|pidisiát liet|Pięćdziesiąt lat.|x
+y|Можно картой?|móżna kártaj|Można kartą?|2|Наличными, пожалуйста.|nalícznymi pażáłusta|Gotówką proszę.|3|У меня только сто евро. Сдача найдётся?|u mienia tólka sto jéwra, zdácza najdiotsa|Mam tylko sto euro. Będzie z czego wydać?|3|Я работаю на кассе до пяти.|ja rabótaju na kássie da piatí|Pracuję na kasie do piątej.|x
 m|Конечно. Введите пин-код.|kaniészna, widítie pin-kód|Oczywiście. Proszę wpisać PIN.|4
 m|Хорошо. Возьмите сдачу.|charaszó, waz'mítie sdáczu|Dobrze. Proszę resztę.|4
-y|Готово, спасибо.|gatóva, spasíba|Gotowe, dziękuję.|-1|Я не голоден.|ja nie gółodien|Nie jestem głodny.|x|Где банкомат?|gdie bankamát|Gdzie jest bankomat?|x
+y|Готово, спасибо.|gatóva, spasíba|Gotowe, dziękuję.|-1|Можно ещё чек, пожалуйста?|móżna jeszczó czek, pażáłusta|Czy mogę jeszcze prosić o paragon?|-1|Следующий покупатель, пожалуйста!|sliédujuszczij pakupátiel, pażáłusta|Następny klient, proszę!|x
 
 👋|Pierwsze spotkanie|1
 m|Привет! Меня зовут Игорь. А тебя?|priwiét, miniá zawút Igor'. a tibiá|Cześć! Mam na imię Igor. A ty?|1
@@ -620,6 +626,78 @@ m|Вот таблетки. Принимайте два раза в день.|wot
 y|Спасибо. Сколько с меня?|spasíba, skól'ka s miniá|Dziękuję. Ile płacę?|4|Спасибо. Сколько тебе лет?|spasíba, skól'ka tibié liet|Dziękuję. Ile masz lat?|x|Спасибо. Где вокзал?|spasíba, gdie wakzáł|Dziękuję. Gdzie jest dworzec?|x
 m|Пять евро.|piat' jéwra|Pięć euro.|5
 y|Вот, пожалуйста. До свидания!|wot pażáłusta, da swidánija|Proszę. Do widzenia!|-1|Пять минут, пожалуйста.|piat' minút, pażáłusta|Pięć minut, proszę.|x|Мне пять лет.|mnie piat' liet|Mam pięć lat.|x
+
+📦|Odbiór paczki|2
+m|Вы за посылкой?|wy za pasýłkaj|Przyszedł pan po paczkę?|1
+y|Да, вот код.|da, wot kot|Tak, oto kod.|2|Хочу отправить письмо.|chaczú atpráwit’ pis’mó|Chcę wysłać list.|x|Да, вот мой паспорт.|da, wot moj páspart|Tak, oto mój paszport.|2
+m|На чьё имя посылка?|na czjo ímia pasýłka|Na czyje nazwisko jest paczka?|3
+y|На имя Анны Ковальской.|na ímia ánny kawálskaj|Na nazwisko Anny Kowalskiej.|4|Из Варшавы.|iz warszáwy|Z Warszawy.|x|Во вторник утром.|wa wtórnik útram|We wtorek rano.|x
+m|Вот она. Пакет нужен?|wot aná, pakét núżyn|Oto ona. Potrzebna torba?|5
+y|Нет, спасибо, у меня свой.|niet, spasíba, u mienia swoj|Nie, dziękuję, mam własną.|-1|Да, один, пожалуйста.|da, adín, pażáłusta|Tak, jedną proszę.|-1|По почте.|pa pócztie|Pocztą.|x
+
+🚆|Przesiadka|2
+m|Вы до Берлина едете?|wy da bierlína jédietie|Jedzie pan do Berlina?|1
+y|Да. Где мне пересесть?|da, gdie mnie pierisíest’|Tak. Gdzie mam się przesiąść?|2|Вчера вечером.|fczirá wiéczeram|Wczoraj wieczorem.|x|С места у окна.|s miésta u akná|Z miejsca przy oknie.|x
+m|В Познани. У вас много багажа?|f póznani, u was mnóga bagażá|W Poznaniu. Ma pan dużo bagażu?|3
+y|Только рюкзак.|tólka riukzák|Tylko plecak.|4|Два чемодана.|dwa czimadána|Dwie walizki.|4|На третьем пути.|na triétjem putí|Na trzecim torze.|x
+m|Вам нужно перейти на другую платформу. Показать дорогу?|wam núżna pieriejtí na drugúju płatfórmu, pakazát’ darógu|Musi pan przejść na inny peron. Pokazać drogę?|5
+y|Да, пожалуйста. Спасибо за помощь!|da, pażáłusta, spasíba za pómaszcz|Tak, proszę. Dziękuję za pomoc!|-1|Нет, я знаю дорогу.|niet, ja znáju darógu|Nie, znam drogę.|-1|На два дня.|na dwa dnia|Na dwa dni.|x
+
+🍲|Zamówienie na wynos|2
+m|Вы здесь будете есть или с собой?|wy zdieś búdietie jest’ ili s sabój|Je pan na miejscu czy na wynos?|1
+y|С собой, пожалуйста.|s sabój, pażáłusta|Na wynos, proszę.|2|Вчера я ел здесь.|fczirá ja jeł zdieś|Wczoraj jadłem tutaj.|x|Через дорогу.|cziéries darógu|Po drugiej stronie ulicy.|x
+m|Вам один обед или два?|wam adín abiét ili dwa|Jeden obiad czy dwa?|3
+y|Один, без лука.|adín, biez łúka|Jeden, bez cebuli.|4|Два, пожалуйста.|dwa, pażáłusta|Dwa, proszę.|4|Картой, пожалуйста.|kártaj, pażáłusta|Kartą, proszę.|x
+m|Будет готово через десять минут. Подождёте?|búdiet gatówa cziéries diésiat’ minút, padażdiotie|Będzie gotowe za dziesięć minut. Poczeka pan?|5
+y|Да, я подожду здесь.|da, ja padażdú zdieś|Tak, poczekam tutaj.|-1|Я зайду чуть позже.|ja zajdú czut’ póżże|Wpadnę trochę później.|-1|Уже поел.|użé pajéł|Już zjadłem.|x
+
+🌬️|Przekazanie zmiany na farmie wiatrowej|3
+m|Что вы успели сделать до конца смены?|szto wy uspiéli zdiéłat’ da kancá smiény|Co zdążyliście zrobić przed końcem zmiany?|1
+y|Осмотрели две турбины, а третью оставили на завтра.|asmatriéli dwie turbíny, a triétju astáwili na záftra|Obejrzeliśmy dwie turbiny, a trzecią zostawiliśmy na jutro.|2|Начнём осмотр после обеда.|naczniom asmótr pósle abiéda|Zaczniemy przegląd po obiedzie.|x|Смена длится двенадцать часов.|smiéna dlítsa dwienácat’ czasóf|Zmiana trwa dwanaście godzin.|x
+m|А почему до третьей не добрались?|a paczimú da triétjej nie dabralíś|A dlaczego nie dotarliście do trzeciej?|3
+y|Из-за тумана катер не вышел в море.|iz-za tumána kátier nie wýszył w mórie|Z powodu mgły łódź nie wyszła w morze.|4|Потому что изменился график.|patamú szto izmieníłsia gráfik|Bo zmienił się harmonogram.|4|Третья турбина за второй.|triétja turbína za ftarój|Trzecia turbina jest za drugą.|x
+m|Ты уже сообщил об этом следующей бригаде?|ty użé saabszczíł ab étam sliédujuszczej brigádie|Powiadomiłeś już o tym następną ekipę?|5
+y|Пока нет, позвоню им после встречи.|paká niet, pazwaniú im pósle fstrieczi|Jeszcze nie, zadzwonię do nich po spotkaniu.|-1|Да, я отправил им отчёт.|da, ja atpráwił im atczót|Tak, wysłałem im raport.|-1|Мы получили отчёт от них.|my pałuczíli atczót at nich|Dostaliśmy od nich raport.|x
+
+✈️|Odwołany lot|3
+m|Ваш рейс отменили. Вас устроит вылет завтра утром?|wasz riejs atmieníli, was ustróit wýliet záftra útram|Pański lot odwołano. Czy odpowiada panu wylot jutro rano?|1
+y|Мне нужно быть там сегодня. Есть рейс с пересадкой?|mnie núżna byt’ tam siewódnia, jest’ riejs s pierisátkaj|Muszę tam być dzisiaj. Czy jest lot z przesiadką?|2|Я прилетел вчера утром.|ja prilitiéł fczirá útram|Przyleciałem wczoraj rano.|x|Я уже получил багаж.|ja użé pałuczíł bagász|Już odebrałem bagaż.|x
+m|Есть, но между рейсами всего сорок минут.|jest’, no miéżdu riéjsami fsiewó sórak minút|Jest, ale między lotami jest tylko czterdzieści minut.|3
+y|А если я не успею на второй рейс?|a jésli ja nie uspiéju na ftarój riejs|A jeśli nie zdążę na drugi lot?|4|А сколько минут между рейсами?|a skólka minút miéżdu riéjsami|A ile minut jest między lotami?|x|Вчера я успел на поезд.|fczirá ja uspiéł na pójest|Wczoraj zdążyłem na pociąg.|x
+m|Тогда мы бесплатно поменяем билет. Оформляем?|tagdá my bispłátna pamieniájem biliét, aformliájem|Wtedy bezpłatnie wymienimy bilet. Rezerwujemy?|5
+y|Да, оформляйте, пожалуйста.|da, aformliájtie, pażáłusta|Tak, proszę zarezerwować.|-1|Спасибо, я всё-таки полечу завтра.|spasíba, ja fsio-taki paliczú záftra|Dziękuję, jednak polecę jutro.|-1|Сорок минут назад.|sórak minút nazát|Czterdzieści minut temu.|x
+
+🔑|Wynajem mieszkania|3
+m|Вы хотели посмотреть квартиру. Когда вам удобно?|wy chatiéli pasmatriét’ kwartíru, kagdá wam udóbna|Chciał pan obejrzeć mieszkanie. Kiedy panu pasuje?|1
+y|В пятницу после шести, если можно.|f piátnicu pósle szystí, jésli móżna|W piątek po szóstej, jeśli można.|2|На год с возможностью продления.|na got z wazmóżnastju pradliénija|Na rok z możliwością przedłużenia.|x|Рядом с метро.|riádam s mitró|Obok metra.|x
+m|Договорились. Что ещё вы хотели уточнить?|dagawaríliś, szto jeszczó wy chatiéli utacznít’|Umowa stoi. O co jeszcze chciał pan dopytać?|3
+y|Входит ли отопление в стоимость аренды?|wchódit li atapliénije f stóimast’ ariéndy|Czy ogrzewanie jest wliczone w czynsz?|4|Мы уже всё уточнили вчера.|my użé fsio utaczníli fczirá|Wszystko ustaliliśmy już wczoraj.|x|В пятницу я свободен.|f piátnicu ja swabódien|W piątek jestem wolny.|x
+m|Да, отдельно оплачивается только электричество. Вам отправить адрес?|da, atdiélna apłácziwajetsa tólka iliektríczestwa, wam atpráwit’ ádries|Tak, osobno płaci się tylko za prąd. Wysłać panu adres?|5
+y|Да, пришлите его в сообщении.|da, priszlítie jewó f saabszczénii|Tak, proszę wysłać go w wiadomości.|-1|Не нужно, я его сохранил.|nie núżna, ja jewó sachraníł|Nie trzeba, zapisałem go.|-1|Я отправил вам свой адрес.|ja atpráwił wam swoj ádries|Wysłałem panu mój adres.|x
+
+📆|Zmiana terminu spotkania|3
+m|Боюсь, я не успею к трём. Можем перенести встречу?|bajúś, ja nie uspiéju k triom, móżym pieriniestí fstriéczu|Obawiam się, że nie zdążę na trzecią. Możemy przełożyć spotkanie?|1
+y|Конечно. А в пять ты уже будешь свободен?|kaniészna, a f piat’ ty użé búdiesz swabódien|Jasne. A o piątej będziesz już wolny?|2|Хорошо, тогда жду тебя ровно в три.|charaszó, tagdá żdu tiebia równa f tri|Dobrze, w takim razie czekam na ciebie punkt trzecia.|x|Вчера мы встретились в пять.|fczirá my fstriétiliś f piat’|Wczoraj spotkaliśmy się o piątej.|x
+m|Да, если совещание не затянется. Где встретимся?|da, jésli sawieszczánije nie zatiánietsa, gdie fstriétimsia|Tak, jeśli zebranie się nie przeciągnie. Gdzie się spotkamy?|3
+y|Давай у входа в метро.|dawáj u wchóda w mitró|Może przy wejściu do metra.|4|Лучше в кафе напротив офиса.|łúcze f kafé naprótif ófisa|Lepiej w kawiarni naprzeciwko biura.|4|Минут на двадцать.|minút na dwácat’|Na jakieś dwadzieścia minut.|x
+m|Если я задержусь, лучше позвонить или написать?|jésli ja zadierżúś, łúcze pazwanít’ ili napisát’|Jeśli się spóźnię, lepiej zadzwonić czy napisać?|5
+y|Напиши, я буду в метро.|napiszý, ja búdu w mitró|Napisz, będę w metrze.|-1|Позвони, так быстрее.|pazwaní, tak bystriéje|Zadzwoń, tak będzie szybciej.|-1|Я уже вышел из метро.|ja użé wýszył iz mitró|Już wyszedłem z metra.|x
+
+🧳|Zagubiony bagaż|3
+m|Вы уверены, что забрали все свои вещи?|wy uwiérieny, szto zabráli fsie swaí wiészczi|Czy na pewno odebrał pan wszystkie swoje rzeczy?|1
+y|Нет, одного чемодана не хватает.|niet, adnawó czimadána nie chwatájet|Nie, brakuje jednej walizki.|2|Я получил только рюкзак, а чемодан так и не появился.|ja pałuczíł tólka riukzák, a czimadán tak i nie pajawíłsia|Odebrałem tylko plecak, a walizka wciąż się nie pojawiła.|2|На рейс я успел.|na riejs ja uspiéł|Zdążyłem na lot.|x
+m|Опишите его, пожалуйста. Какого он цвета?|apiszýtie jewó, pażáłusta, kakówa on cwiéta|Proszę ją opisać. Jakiego jest koloru?|3
+y|Тёмно-синий, с красной лентой на ручке.|tiómna-sínij, s krásnaj liéntaj na rúczkie|Granatowa, z czerwoną wstążką na uchwycie.|4|Серый, на колёсах.|siéryj, na kaliósach|Szara, na kółkach.|4|Я сдал его в Варшаве.|ja zdał jewó w warszáwie|Nadałem ją w Warszawie.|x
+m|Как только найдём, мы вам позвоним. Куда доставить чемодан?|kak tólka najdiom, my wam pazwaním, kudá dastáwit’ czimadán|Zadzwonimy, gdy tylko znajdziemy walizkę. Dokąd ją dostarczyć?|5
+y|В гостиницу. Я напишу адрес.|w gastínicu, ja napiszú ádries|Do hotelu. Napiszę adres.|-1|Я сам за ним приеду.|ja sam za nim prijédu|Sam po nią przyjadę.|-1|Около семи килограммов.|ókala siemí kiłagrámaf|Około siedmiu kilogramów.|x
+
+🛠️|Opóźniona dostawa części|3
+m|Поставщик предупредил, что детали привезут только в четверг. Чем займёмся до этого?|pastafszczík pridupriedíł, szto dietáli priwiezút tólka f czitwiérk, czem zajmiómsia da étawa|Dostawca uprzedził, że części przyjadą dopiero w czwartek. Czym zajmiemy się do tego czasu?|1
+y|Предлагаю пока проверить документы.|pridłagáju paká prawiérit’ dakumiénty|Proponuję na razie sprawdzić dokumenty.|2|Давайте закончим отчёт.|dawájtie zakónczim atczót|Dokończmy raport.|2|Поставка была в прошлом году.|pastáfka byłá f prószłam gadú|Dostawa była w zeszłym roku.|x
+m|Хорошо. Кто сообщит заказчику о задержке?|charaszó, kto saabszczít zakászcziku a zadiérszkie|Dobrze. Kto poinformuje klienta o opóźnieniu?|3
+y|Я свяжусь с ним сразу после обеда.|ja swiażúś s nim srázu pósle abiéda|Skontaktuję się z nim zaraz po obiedzie.|4|Детали уже на складе.|dietáli użé na skłádie|Części są już w magazynie.|x|Задержка составит два дня.|zadiérszka sastáwit dwa dnia|Opóźnienie wyniesie dwa dni.|x
+m|Если он попросит новый график, сможешь отправить его сегодня?|jésli on paprósit nówyj gráfik, smóżysz atpráwit’ jewó siewódnia|Jeśli poprosi o nowy harmonogram, dasz radę wysłać go dziś?|5
+y|Да, как только получу подтверждение.|da, kak tólka pałuczú pattwierżdiénije|Tak, gdy tylko dostanę potwierdzenie.|-1|Сегодня вряд ли, скорее завтра утром.|siewódnia wriat li, skariéje záftra útram|Dzisiaj raczej nie, prędzej jutro rano.|-1|Старый график он уже прислал.|stáryj gráfik on użé prisłáł|Stary harmonogram już przysłał.|x
 `),
 es:dialogues(`
 ☕|W kawiarni|1
@@ -1476,9 +1554,10 @@ function ruCards(){
   const top='<div class="view ru-cards"><div class="ru-between">'+ruHead(review?'Do powtórki · '+ruDue().length:'Nowe słowa dziś · '+ruCount('fresh')+'/10',review?'Powtórki SRS':'Fiszki')+ruButton('go:daily','Sesja dnia')+'</div>';
   const undo=u.undo?'<button class="ru-undo" data-ru="undo">↶ Cofnij ocenę</button>':'';
   const topic=review?'':ruSelect('deck','Temat',[['','Wszystkie słowa'],...ruCategories],u.category);
+  const progress=!review&&u.category?ruBar('Opanowane',ruMastered(ruDeck()),ruDeck().length):'';
   if(!c){
     const msg=review?'Brak zaległych powtórek.':u.finished?'✓ Fiszki ukończone.':'Brak nowych słów w tej talii.';
-    return top+topic+ruHint(msg)+'<div class="fc-ctrl">'+ruContinue()+(!review?ruButton('extra','Ćwicz dalej'):'')+'</div>'+undo+'</div>';
+    return top+topic+progress+ruHint(msg)+'<div class="fc-ctrl">'+ruContinue()+(!review?ruButton('extra','Ćwicz dalej'):'')+'</div>'+undo+'</div>';
   }
   const e=state.srs.ru[c.t],word=ruWords.has(c.t),reverse=ruReverse(c);
   const label=c.rated?'Oceniona':!word?'Zdanie':e?.manual?'✓ Opanowane':state.known.ru.has(c.t)&&e?.manual==null?'Do potwierdzenia':!e?'Nowe słowo':'Powtórka';
@@ -1488,7 +1567,7 @@ function ruCards(){
   const pl='<div class="big">'+esc(c.p)+'</div>';
   const ru='<div class="big" lang="ru">'+esc(c.t)+'</div>'+(c.f?'<span class="ru-phon">'+esc(c.f)+'</span>':ruPhonetic(c.t))+'<div class="sub">'+sayBtn(c.t)+'</div>';
   const face=(back,caption,body)=>'<div class="fc-face '+(back?'fc-back':'')+'" aria-hidden="'+(state.fcFlip!==back)+'"><span class="lbl">'+caption+'</span><div>'+body+'</div></div>';
-  return top+'<div class="ru-options">'+topic+ruSelect('direction','Kierunek',[['pl','PL → RU'],['ru','RU → PL'],['mix','Losowy']],ruPrefs.direction||'pl')+'</div>'+
+  return top+'<div class="ru-options">'+topic+ruSelect('direction','Kierunek',[['pl','PL → RU'],['ru','RU → PL'],['mix','Losowy']],ruPrefs.direction||'pl')+'</div>'+progress+
     '<div class="fc-stage"><div class="flashcard '+(state.fcFlip?'flip':'')+'" data-ru="flip"><div class="fc-inner">'+
     face(false,label,reverse?ru:pl)+face(true,reverse?'po polsku':'po rosyjsku',reverse?pl:ru)+'</div></div></div>'+
     '<div class="ru-between ru-arrows"><button class="btn" data-ru="prev" '+(!u.pos?'disabled':'')+'>← Poprzednia</button><span class="counter">'+(u.pos+1)+' / '+u.pile.length+'</span><button class="btn" data-ru="skip">'+(c.rated?'Dalej':'Pomiń')+' →</button></div>'+
@@ -1618,12 +1697,45 @@ function ruStep(){
   const skill=ruSkill();
   return ['tiles','missing','change'].includes(skill)?'build':skill;
 }
+// Najdłuższy wspólny podciąg pozwala pokazać lukę bez oznaczania całej reszty zdania jako błędnej.
+function ruCompare(given,expected){
+  const split=s=>sentence(s).split(/\s+/);
+  const a=split(given),b=split(expected);
+  const clean=w=>w.toLowerCase().replace(/[.,!?…]/g,'');
+  const same=(i,j)=>clean(a[i])===clean(b[j]);
+  const lengths=Array.from({length:a.length+1},()=>Array(b.length+1).fill(0));
+  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)
+    lengths[i][j]=same(i,j)?1+lengths[i+1][j+1]:Math.max(lengths[i+1][j],lengths[i][j+1]);
+  const left=[],right=[];
+  let i=0,j=0;
+  while(i<a.length||j<b.length){
+    if(i<a.length&&j<b.length&&same(i,j)){
+      left.push(esc(a[i++]));right.push(esc(b[j++]));
+    }else if(i<a.length&&(j===b.length||lengths[i+1][j]>=lengths[i][j+1])){
+      left.push('<u>'+esc(a[i++])+'</u>');
+    }else right.push('<u>'+esc(b[j++])+'</u>');
+  }
+  return [left.join(' '),right.join(' ')];
+}
 function ruResult(q){
+  const translation=q.mode==='listen'||q.mode==='read';
+  let comparison='',target=esc(sentence(q.s)),polish=esc(sentence(q.p));
+  if(!q.ok){
+    const given=q.words?q.chosen.map(i=>q.bank[i]).join(' '):q.gap?q.gap.replace('___',q.pick):q.pick;
+    if(given){
+      const [wrong,correct]=ruCompare(given,translation?q.p:q.s);
+      comparison='<div class="clab">Twoja odpowiedź</div><div class="correct ru-miss" lang="'+(translation?'pl':'ru')+'">'+wrong+'</div><div class="clab">Poprawna odpowiedź</div>';
+      if(translation)polish=correct;else target=correct;
+    }
+  }
+  const russian='<div class="correct" lang="ru">'+target+' '+sayBtn(sentence(q.s))+'</div>'+ruPhonetic(q.s);
+  const meaning='<div class="'+(comparison&&translation?'correct':'')+'">'+polish+'</div>';
   return '<div class="result '+(q.ok?'good':'bad')+'" role="status"><div class="status">'+(q.ok?'✓ Dobrze!':'Do powtórki w SRS')+'</div>'+
-    '<div class="correct" lang="ru">'+sentence(q.s)+' '+sayBtn(sentence(q.s))+'</div>'+ruPhonetic(q.s)+'<div>'+sentence(q.p)+'</div></div>'+
+    comparison+(comparison&&translation?meaning+russian:russian+meaning)+'</div>'+
     '<div class="ru-actions">'+(q.finished?ruContinue():ruButton('next','Dalej ›',true))+ruButton('help','Zobacz lekcję')+'</div>'+
     (q.verb&&!q.ok?ruTable(ruByInf.get(q.verb),q.tense,q.person):'');
 }
+function ruPlayQuestion(q){speak(sentence(q.s),null,[0,.72,.92,1][ruDifficulty()]);}
 function ruExercise(){
   const u=ruUI,drill=state.tab==='drill',lesson=u.topic.startsWith('lesson:');
   let top=ruHead('Ćwiczenia',drill?'Odmiana':'Generator zdań');
@@ -1634,7 +1746,11 @@ function ruExercise(){
       ruSelect('topic','Materiał',[['','Wszystkie tematy'],...ruTopics.map((t,i)=>[String(i),t]),...(u.mode==='change'?[]:ruLessons.map((l,i)=>['lesson:'+i,l[0]]))],u.topic);
     if(lesson)top+='<div class="sessline">Ćwiczysz przykłady z wybranej lekcji.</div>';
   }
-  const q=u.q||(u.q=ruMake());
+  if(!u.q){
+    u.q=ruMake();
+    if(u.q.mode==='listen')ruPlayQuestion(u.q);
+  }
+  const q=u.q;
   top+=ruStepBar(ruStep());
   let body='';
   if(q.done)body=ruResult(q);
@@ -1655,7 +1771,7 @@ function ruExercise(){
     }
     body+='<div class="ru-actions">'+ruButton('help','Lekcja')+ruButton('next','Pomiń ›')+'</div>';
   }
-  return '<div class="view">'+top+body+'</div>';
+  return '<div class="ru-exercise">'+top+body+'</div>';
 }
 function ruResetQuestion(){stopSeq();ruUI.q=null;ruUI.back=null;}
 function ruCardsFor(group){
@@ -1672,7 +1788,7 @@ function ruAction(action){
       ruPrefs[key]=i;
       const store=loadStore();store.ruPrefs=ruPrefs;saveStore(store);
       if(key==='forms')u.tense=i===3?'mix':0;
-      if(key==='dialogs')state.dlg=null;
+      if(key==='dialogs'){state.dlg=null;u.dialog='';}
       ruResetQuestion();break;
     }
     case 'flip':
@@ -1716,13 +1832,16 @@ function ruAction(action){
         case 'clear':q.chosen=[];break;
         case 'check':if(q.chosen.length)ruRecord(q,ruValid(q,q.chosen.map(j=>q.bank[j])));break;
         case 'hint':return speak(sentence(q.s));
-        case 'play':return speak(sentence(q.s),null,[0,.72,.92,1][ruDifficulty()]);
+        case 'play':return ruPlayQuestion(q);
         case 'show':q.show=true;break;
-        case 'answer':ruRecord(q,q.opts[i]===q.answer);break;
+        case 'answer':q.pick=q.opts[i];ruRecord(q,q.pick===q.answer);break;
       }
   }
   render();
-  if(q?.done||id==='next')window.scrollTo(0,0);
+  if(id==='next'){
+    document.getElementById('main').style.minHeight='';
+    window.scrollTo(0,0);
+  }
 }
 function ruBind(){
   const main=document.getElementById('main');
@@ -1740,6 +1859,7 @@ function ruBind(){
     const id=e.target.dataset.ruSelect;if(!id)return;
     const value=e.target.value;
     if(id==='deck')return ruCardsFor(value);
+    if(id==='dialog'){stopSeq();dlgStart(value);return render();}
     if(id==='direction'){
       ruPrefs.direction=value;saveStore({...loadStore(),ruPrefs});
       state.fcFlip=false;stopSeq();return render();
@@ -1832,17 +1952,42 @@ function updateProgress(){
   const label=document.querySelector?.('#progRow .plab');if(label)label.textContent=state.lang==='ru'?'Opanowane słowa':'Opanowane';
 }
 
-/* timer */
-let timer={sec:0,id:null};
-function fmt(s){const m=Math.floor(s/60),x=s%60;return String(m).padStart(2,'0')+':'+String(x).padStart(2,'0');}
-function timerPaint(){const el=document.getElementById('timer');if(el)el.textContent=fmt(timer.sec);}
-function timerStart(){if(timer.id)return;timer.id=setInterval(()=>{timer.sec++;timerPaint();},1000);}
-function timerStop(){if(timer.id){clearInterval(timer.id);timer.id=null;}}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){timerStop();timer.sec=0;timerPaint();}else{
-  timer.sec=0;timerPaint();timerStart();
-  if(state.lang==='ru'&&state.daily.ru?.date!==todayStr())openTab('daily');
-}});
-
+/* Jeden zegar sesji dla Lango i nawyku w HUB. */
+const timer={ms:0,last:0,until:0,id:null};
+function timerPaint(){
+  const sec=Math.floor(timer.ms/1000);
+  document.getElementById('timer').textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+}
+function timerTick(now=Date.now()){
+  if(timer.id===null)return;
+  const before=Math.floor(timer.ms/1000);
+  timer.ms+=Math.max(0,Math.min(now,timer.until)-timer.last);
+  timer.last=now;
+  const delta=Math.floor(timer.ms/1000)-before;
+  if(delta){
+    timerPaint();
+    if(window.frameElement?.id==='langoFrame')window.parent.recordLangoSeconds?.(delta);
+  }
+  if(now>=timer.until){clearInterval(timer.id);timer.id=null;}
+}
+function pauseLangoTimer(){
+  timerTick();clearInterval(timer.id);timer.id=null;
+}
+function timerActivity(e){
+  if(!e.isTrusted||document.hidden||window.frameElement?.closest('[hidden]'))return;
+  const now=Date.now();
+  timerTick(now);
+  timer.last=now;timer.until=now+60000;
+  if(timer.id===null)timer.id=setInterval(timerTick,1000);
+}
+for(const type of ['pointerdown','keydown','input','wheel','touchmove','click'])
+  document.addEventListener(type,timerActivity,{capture:true,passive:true});
+window.addEventListener('blur',pauseLangoTimer);
+window.addEventListener('pagehide',pauseLangoTimer);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)pauseLangoTimer();
+  else if(state.lang==='ru'&&state.daily.ru?.date!==todayStr())openTab('daily');
+});
 /* streak */
 function todayStr(d=new Date()){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function dayDiff(a,b){return Math.round((Date.parse(b+'T00:00:00')-Date.parse(a+'T00:00:00'))/86400000);}
@@ -1996,7 +2141,18 @@ function dlgBubble(side,t,f,p,showPl){return '<div class="dbub '+side+'"><div cl
 function dlgPool(){const lang=state.lang;return DLG[lang].flatMap((d,i)=>(lang==='ru'?d.lvl===ruDifficulty():d.lvl<=lvlOf())?[i]:[]);}
 function dlgResolveThem(){const d=DLG[state.lang][state.dlg.di];let guard=0;while(state.dlg.node!=null&&guard++<50){const nd=d.n[state.dlg.node];if(nd[0]!=='m')break;state.dlg.trail.push({ty:'m',ni:state.dlg.node});const nx=nd[4];if(nx===-1){state.dlg.done=true;state.dlg.node=null;}else state.dlg.node=nx;}}
 function dlgOrd(S,opts){S.ord=S.ord||{};if(!S.ord[S.node]||S.ord[S.node].length!==opts.length)S.ord[S.node]=shuffle(opts.map((_,i)=>i));return S.ord[S.node].map(i=>[opts[i],i]);}
-function dlgStart(){const pool=dlgPool();if(!pool.length){state.dlg=null;return;}const di=pool[Math.floor(Math.random()*pool.length)];state.dlg={di:di,node:0,trail:[],done:false};dlgResolveThem();}
+function dlgStart(selected=''){
+  const pool=dlgPool();
+  if(!pool.length){state.dlg=null;return;}
+  const ru=state.lang==='ru',manual=ru&&selected!==''&&pool.includes(+selected);
+  if(ru)ruUI.dialog=manual?String(selected):'';
+  const other=pool.filter(i=>i!==state.dlg?.di);
+  const di=manual?+selected:pick(other.length?other:pool);
+  state.dlg={di,node:0,trail:[],done:false};dlgResolveThem();
+}
+function dlgMenu(){
+  return ruDifficultyBar()+ruSelect('dialog','Temat',[['','Losowy'],...dlgPool().map(i=>[i,DLG.ru[i].title])],ruUI.dialog);
+}
 function dlgChoose(oi){const d=state.dlg,opt=DLG[state.lang][d.di].n[d.node][1][oi],nx=opt[3];
   if(state.lang==='ru'&&d.graded!==d.node){
     d.graded=d.node;ruScore('dialogs',nx!=='x');
@@ -2015,7 +2171,7 @@ function viewDialogs(){const lang=state.lang;if(!state.dlg)dlgStart();const S=st
   if(!S.done){const opts=d.n[S.node][1];inter='<div class="q-sub" style="text-align:left;margin:6px 0 8px">Twoja kolej — posłuchaj (🔊) i wybierz odpowiedź:</div>'+dlgOrd(S,opts).map(([o,i])=>'<div class="dopt" data-dopt="'+i+'" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><div class="ot">'+esc(o[0])+'</div><div class="of">['+esc(o[1])+']</div></div>'+sayBtn(o[0])+'</div>').join('')+'<div id="dlgHint" style="text-align:center;font-family:var(--mono);font-size:12px;color:var(--warn);min-height:18px"></div>';}
   else{let trans=S.trail.map(e=>{const nd=d.n[e.ni];if(e.ty==='m')return '<div class="sent"><div class="body"><div class="t">'+esc(nd[1])+'</div><div class="f">'+esc(nd[2])+'</div><div class="p">'+esc(nd[3])+'</div></div></div>';const o=nd[1][e.oi];return '<div class="sent" style="border-left:3px solid var(--accent)"><div class="body"><div class="t">'+esc(o[0])+'</div><div class="f">'+esc(o[1])+'</div><div class="p">'+esc(o[2])+'</div></div></div>';}).join('');
     inter='<div class="result good" style="margin-top:8px"><div class="status">✓ Rozmowa ukończona!</div></div><div class="note" style="margin-top:10px">To była rozmowa: <b>'+d.icon+' '+esc(d.title)+'</b>. Oto cały zapis z tłumaczeniem — sprawdź, czy dobrze rozumiałeś:</div>'+trans+'<div class="spell-ctrl" style="margin-top:12px"><button class="btn primary" id="dlgReplay">▶ Odtwórz całość</button><button class="btn" id="dlgNew">🔀 Nowa rozmowa</button></div>';}
-  return '<div class="view"><div class="head"><div class="eyebrow">Dialogi · wywnioskuj z kontekstu</div><h1>Interaktywna rozmowa</h1></div>'+(lang==='ru'?ruDifficultyBar():'')+'<div style="margin:2px 0 8px"><button class="btn small" id="dlgNew2">🔀 Inna rozmowa</button></div><div class="dlgwrap">'+bubbles+'</div>'+inter+'</div>';
+  return '<div class="view"><div class="head"><div class="eyebrow">Dialogi · wywnioskuj z kontekstu</div><h1>Interaktywna rozmowa</h1></div>'+(lang==='ru'?dlgMenu():'')+(S.done?'':'<div style="margin:2px 0 8px"><button class="btn small" id="dlgNew">🔀 Inna rozmowa</button></div>')+'<div class="dlgwrap">'+bubbles+'</div>'+inter+'</div>';
 }
 function viewReview(){const lang=state.lang;const due=revQueue(lang);
   if(!due.length)return '<div class="view"><div class="head"><div class="eyebrow">Powtórki · SRS</div><h1>Powtórki na dziś</h1></div><div class="note">🎉 Nic na dziś! Twoje powtórki są ogarnięte. System sam przypomni Ci słowa, gdy nadejdzie ich czas (interwały: 1 → 3 → 7 → 14 → 30 dni). Wróć jutro albo poćwicz w innych zakładkach — pomyłki tam też trafią do tej kolejki.</div></div>';
@@ -2064,7 +2220,11 @@ function renderZh(){const sec=document.getElementById('sections');if(sec)sec.inn
 function keepScroll(y){window.scrollTo({top:y,left:0,behavior:'instant'});}
 function render(){const _sy=window.scrollY;const _m=document.getElementById('main');if(_m)_m.style.minHeight=_m.offsetHeight+'px';applyTheme();paintStreak();if(state.lang==='zh'){renderZh();keepScroll(_sy);if(_m)requestAnimationFrame(()=>{_m.style.minHeight='';});return;}const pr=document.getElementById('progRow');if(pr)pr.style.display='';renderTabs();const map={guide:viewGuide,daily:viewDaily,alpha:viewAlpha,numbers:viewNumbers,verbs:viewVerbs,phrases:viewPhrases,sentences:viewSentences,gen:viewGen,vocab:viewVocab,cards:viewCards,dialogs:viewDialogs,spell:viewSpell,review:viewReview,missing:viewMissing,stats:viewStats,race:viewRace};
   if(state.lang==='ru')Object.assign(map,{daily:ruDaily,cards:ruCards,srs:ruCards,gen:ruExercise,drill:ruExercise,stats:ruStats,phrases:()=>ruHead('Nauka','Zwroty')+readbar('Przesłuchaj wszystkie')+tileGrid(ruPhrases.map(([s,p])=>[s,'',p])),verbs:ruVerbView,course:ruCourse,numbers:ruNumbers,vocab:ruVocabulary});
-  document.getElementById('main').innerHTML=(map[state.tab]||viewGuide)();updateProgress();paintLevel();bind();keepScroll(_sy);if(_m)requestAnimationFrame(()=>{_m.style.minHeight='';});
+  document.getElementById('main').innerHTML=(map[state.tab]||viewGuide)();updateProgress();paintLevel();bind();
+  // Krótszy wynik nie może zmniejszyć wysokości strony poniżej bieżącego widoku.
+  const hold=state.lang==='ru'&&['gen','drill'].includes(state.tab)&&_sy>0;
+  _m.style.minHeight=hold?Math.max(0,_sy+window.innerHeight-_m.offsetTop)+'px':'';
+  keepScroll(_sy);
   if(state.tab==='missing'&&state.mw&&!state.mw.played){state.mw.played=true;speak(state.mw.item.t);}
   if(state.tab==='dialogs'&&state.dlg&&!state.dlg.done){const d=DLG[state.lang][state.dlg.di];let last=null;state.dlg.trail.forEach(e=>{if(e.ty==='m')last=e.ni;});if(last!=null)speak(d.n[last][1]);}
 }
@@ -2108,7 +2268,6 @@ function bind(){
   const zsh=document.getElementById('zhShuffle');if(zsh)zsh.onclick=()=>{state.zhDeck=shuffle(CHINA.map((_,i)=>i));state.zhIdx=0;state.zhFlip=false;render();};
   const zn=document.getElementById('zhNext');if(zn)zn.onclick=()=>{zhEnsureDeck();state.zhIdx++;if(state.zhIdx>=state.zhDeck.length){state.zhDeck=shuffle(CHINA.map((_,i)=>i));state.zhIdx=0;}state.zhFlip=false;render();};
   const dn=document.getElementById('dlgNew');if(dn)dn.onclick=()=>{stopSeq();dlgStart();render();window.scrollTo(0,0);};
-  const dn2=document.getElementById('dlgNew2');if(dn2)dn2.onclick=()=>{stopSeq();dlgStart();render();window.scrollTo(0,0);};
   document.querySelectorAll('[data-dopt]').forEach(b=>b.onclick=()=>{const ok=dlgChoose(+b.dataset.dopt);if(ok){render();requestAnimationFrame(()=>{const tgt=document.querySelector('.q-sub')||document.querySelector('.result');if(tgt)tgt.scrollIntoView({behavior:'smooth',block:'center'});});}else{b.classList.add('wrong');const h=document.getElementById('dlgHint');if(h)h.textContent='Spróbuj jeszcze raz — posłuchaj ponownie 🔊';}});
   const dr=document.getElementById('dlgReplay');if(dr)dr.onclick=()=>{const d=DLG[state.lang][state.dlg.di];const seq=state.dlg.trail.map(e=>{const nd=d.n[e.ni];return e.ty==='m'?{t:nd[1],lang:TL()}:{t:nd[1][e.oi][0],lang:TL()};});playSeq(seq);};
   if(state.tab==='race'&&state.race){const r=state.race;
@@ -2129,7 +2288,7 @@ function openTab(tab,keep=false,routine=null){
   }
 
   stopSeq();raceStop();state.race=null;
-  state.tab=tab;render();window.scrollTo(0,0);
+  state.tab=tab;window.scrollTo(0,0);render();
 }
 for(const id of ['bottomnav','sections']){
   document.getElementById(id).addEventListener('click',e=>{
@@ -2164,7 +2323,7 @@ resetExercises();window.scrollTo(0,0);
 (function(){const st=loadStore();if(st.known){if(st.known.ru)state.known.ru=new Set(st.known.ru);if(st.known.es)state.known.es=new Set(st.known.es);}if(st.level){state.level.es=st.level.es||1;}if(st.srs){if(st.srs.ru)state.srs.ru=st.srs.ru;if(st.srs.es)state.srs.es=st.srs.es;}if(st.stats){if(st.stats.ru)state.stats.ru=st.stats.ru;if(st.stats.es)state.stats.es=st.stats.es;}['ru','es'].forEach(lg=>{state.known[lg].forEach(t=>{if(!state.srs[lg][t])state.srs[lg][t]={box:4,hits:1,misses:0,due:todayDay()+SRS_INT[4]};});});state.streak=st.streak||null;initDaily();})();
 ruMigrateErrors();
 
-timerStart();timerPaint();render();
+timerPaint();render();
 </script>
 </body>
 </html>
