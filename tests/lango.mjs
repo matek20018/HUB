@@ -475,6 +475,19 @@ const checks=()=>{
   for(const [i,t] of enTopics.entries()){
     select('sections',{sec:'notes'});
     main.onchange({target:{dataset:{ruSelect:'notes'},value:String(i)}});
+    assert.match(main.innerHTML,/<table /);
+    assert.match(main.innerHTML,/<details>/);
+    assert.doesNotMatch(main.innerHTML,/undefined|NaN/);
+    if(i===0){
+      assert.equal(main.innerHTML.match(/data-time="/g).length,12);
+      for(const [time,q] of t.items.entries()){
+        main.onclick({target:{closest:()=>({dataset:{time:String(time)}})}});
+        assert(main.innerHTML.includes('<h2>'+q.label+'</h2>'));
+        assert.equal(main.innerHTML.match(/aria-pressed="true"/g).length,1);
+        assert(main.innerHTML.includes('class="en-axis"'));
+      }
+    }
+    if(i===2)assert.match(main.innerHTML,/en-pyramid.*>AT<.*>ON<.*>IN<.*Transport.*>BY</s);
     for(const q of t.items){
       assert(q.label&&q.rule&&q.options.every(Boolean));
       assert.equal(q.prompt.split('_').length,2);

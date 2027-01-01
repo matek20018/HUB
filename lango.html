@@ -320,7 +320,53 @@
   body:has([data-l="en"].active) footer{display:none}
   #main .result + [data-en]{margin-top:12px}
   #main [lang="en"] b{color:var(--accent)}
-  .sent [lang="en"]{margin-top:7px}
+  .en-guide{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:900px;margin:0 auto;line-height:1.45}
+  .en-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .en-tools label{flex:1 1 240px;margin:0}
+  .en-tools .btn{justify-content:center}
+  .en-guide h2{font-size:17px;margin:0 0 8px}
+  .en-guide [data-tone="0"]{--tone:#de5667}
+  .en-guide [data-tone="1"]{--tone:#9271e3}
+  .en-guide [data-tone="2"]{--tone:#269cc6}
+  .en-guide [data-tone="3"]{--tone:#d29b28}
+  .en-guide [data-tone="4"]{--tone:#39aa82}
+  .en-guide table{width:100%;table-layout:fixed;border-spacing:3px;font-size:15px}
+  .en-guide :is(td,th){padding:10px 8px;text-align:left;border-radius:6px;overflow-wrap:anywhere;background:color-mix(in srgb,var(--tone) 12%,var(--surface))}
+  .en-guide thead th{background:transparent;color:var(--ink-soft);text-align:center;font-size:13px;padding:2px}
+  .en-guide tbody th{background:color-mix(in srgb,var(--tone) 25%,var(--surface))}
+  .en-guide td small{display:block;color:var(--ink-soft);font-size:13px}
+  .en-guide .en-times td{padding:0}
+  .en-times button{display:block;width:100%;border:0;border-radius:6px;background:transparent;color:var(--ink);font:600 15px/1.3 var(--body);padding:9px 4px;min-height:56px;cursor:pointer}
+  .en-times button:is([aria-pressed=true],:hover){box-shadow:inset 0 0 0 2px var(--tone)}
+  .en-times tbody th{padding:4px 10px;font-size:13px}
+  .en-guide .en-detail,.en-guide details,.en-pyramid{padding:16px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+  .en-detail{font-size:15px}
+  .en-detail [lang],.en-guide details [lang]{font-weight:600;font-size:17px;margin-top:6px}
+  .en-axis{margin:26px 0 6px;display:flex;justify-content:space-between;position:relative;border-top:2px solid var(--line);font-size:12px;color:var(--ink-soft);padding-top:9px}
+  .en-axis span{position:absolute;left:50%;transform:translateX(-50%)}
+  .en-axis:before,.en-axis:after{content:"";position:absolute;top:-6px;height:10px;border-radius:8px;background:var(--ink);left:var(--ref);width:2px}
+  .en-axis:before{left:var(--start);width:max(10px,var(--length));background:color-mix(in srgb,var(--tone) 80%,var(--ink))}
+  .en-axis:after{height:22px;top:-12px}
+  .en-pyramid{display:grid;grid-template-columns:1fr 40% 1fr;align-items:center;gap:3px 10px;font-size:15px}
+  .en-pyramid strong{display:grid;place-items:center;background:color-mix(in srgb,var(--tone) 40%,var(--surface));height:74px;font-size:21px;clip-path:polygon(var(--a) 0,calc(100% - var(--a)) 0,calc(100% - var(--b)) 100%,var(--b) 100%)}
+  .en-pyramid strong:first-of-type{padding-top:30px}
+  .en-pyramid span{text-align:right;font-weight:600}
+  .en-guide summary{cursor:pointer;font-weight:600}
+  .en-guide details article{padding:12px 0;border-top:1px solid var(--line);margin-top:10px;font-size:14px}
+  .en-guide .en-pre th:first-child{width:14%}
+  .en-guide .en-pairs th:first-child{width:30%}
+  .en-guide .en-pairs td+td{font-style:italic}
+  @media(max-width:600px){
+    .en-guide{gap:12px}
+    .en-guide table{font-size:13px;border-spacing:2px}
+    .en-guide :is(td,th){padding:7px 4px}
+    .en-guide thead th,.en-guide td small{font-size:12px}
+    .en-guide .en-tools{gap:8px}.en-tools .btn{width:100%}
+    .en-pyramid{padding:10px 6px;font-size:12px;gap:3px 4px}
+    .en-pyramid strong{height:60px;font-size:17px}
+    .en-guide .en-times button{font-size:13px;padding:6px 3px;min-height:48px}
+    .en-guide .en-detail,.en-guide details{padding:12px}
+  }
   @media(max-width:420px){.toggle button{padding:5px 6px}.toggle .dot{display:none}}
 </style>
 </head>
@@ -1316,7 +1362,7 @@ seem|Opis cechy|That idea sounds _.|reasonable|reasonably|reason|Po sound, seem,
   })};
 });
 const enAll=enTopics.flatMap(t=>t.items);
-const en={topic:0,filter:'',queue:[],q:null};
+const en={topic:0,time:0,filter:'',queue:[],q:null};
 function enDue(){return enAll.filter(q=>state.srs.en[q.id]?.due<=todayDay());}
 function enNav(){
   return [['notes','📚 Nauka'],['practice','🎯 Generator zdań'],['repeat','↻ SRS · '+enDue().length]]
@@ -1329,14 +1375,102 @@ function enStart(tab){
 function enExample(q){
   return q.answer==='—'?q.prompt.replace(' _ ',' '):q.prompt.replace('_','<b>'+q.answer+'</b>');
 }
+function enTable(title,labels,rows,cls='en-pairs'){
+  return '<section><h2>'+title+'</h2><table class="'+cls+'" aria-label="'+title+'"><thead><tr>'+
+    labels.map(l=>'<th scope="col">'+l+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.map(([key,...values],i)=>'<tr data-tone="'+i%5+'"><th scope="row">'+key+'</th>'+
+      values.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
+}
+function enPrepositions(){
+  const levels=[['Godzina','AT','at 5 p.m.<br>at noon'],['Dzień lub data','ON','on Monday<br>on 1 May'],['Miesiąc, rok, dekada','IN','in June<br>in 2026']];
+  return '<div class="en-pyramid">'+levels.map(([unit,word,examples],i)=>
+    '<span>'+unit+'</span><strong data-tone="'+i+'" style="--a:'+(3-i)*100/6+'%;--b:'+(2-i)*100/6+'%">'+word+'</strong><div>'+examples+'</div>').join('')+'</div>'+
+    enTable('Ten sam przyimek w różnych sytuacjach',['','Transport','Miejsce','Czas'],[
+      ['AT','—','at the gate','at night'],
+      ['ON','on a bus','on the wall','on Friday'],
+      ['IN','in a taxi','in the city','in April'],
+      ['BY','by train','by the door','by Friday']
+    ],'en-pre')+
+    enTable('Termin i czas trwania',['Przyimek','Znaczenie','Przykład'],[
+      ['by','najpóźniej do','Finish by six.'],['until','aż do','Stay until six.'],
+      ['since','od kiedy','since 2020'],['for','jak długo','for two years']
+    ]);
+}
+const enForms=[
+  ['Simple','II forma','I forma / -s','will + I'],
+  ['Continuous','was/were + -ing','am/is/are + -ing','will be + -ing'],
+  ['Perfect','had + III','have/has + III','will have + III'],
+  ['Perfect Continuous','had been + -ing','have/has been + -ing','will have been + -ing']
+];
+function enTimes(){
+  const periods=['Past','Present','Future'],items=enTopics[0].items;
+  const body=enForms.map(([name,...forms],row)=>'<tr data-tone="'+row+'"><th colspan="3" scope="rowgroup">'+name+'</th></tr><tr data-tone="'+row+'">'+
+    forms.map((form,col)=>{
+      const id=[4,0,8][col]+row;
+      return '<td><button data-time="'+id+'" aria-label="'+items[id].label+' — '+form+'" aria-pressed="'+(en.time===id)+'">'+form+'</button></td>';
+    }).join('')+'</tr>').join('');
+  const q=items[en.time],aspect=en.time%4,ref=en.time<4?50:en.time<8?24:82;
+  const start=ref-[1,13,21,21][aspect],length=[0,26,0,21][aspect];
+  const axisLabel=['Zdarzenie lub zwyczaj','Czynność w toku','Wcześniejsze zdarzenie','Czas trwania do danego momentu'][aspect];
+  return '<table class="en-times" aria-label="Budowa czasów"><thead><tr>'+periods.map(p=>'<th scope="col">'+p+'</th>').join('')+'</tr></thead><tbody>'+body+
+    '</tbody></table><div class="en-detail" aria-live="polite" data-tone="'+aspect+'"><h2>'+q.label+'</h2>'+
+    '<small>'+axisLabel+' · pionowa kreska wskazuje moment odniesienia</small><div class="en-axis" aria-hidden="true" style="--ref:'+ref+'%;--start:'+start+'%;--length:'+length+'%">Przeszłość<span>Teraz</span>Przyszłość</div>'+
+    q.rule+'<div lang="en">'+enExample(q)+'</div></div>'+
+    '<small>I – go · II – went · III – gone · -ing – going</small>';
+}
+function enLinks(){
+  return enTable('Jak połączyć dwie myśli?',['Funkcja','Konstrukcja','Przykład'],[
+    ['Warunek','as long as + zdanie','I’ll go as long as it’s dry.'],
+    ['Przyczyna','because + zdanie<br>because of / due to / owing to + rzeczownik','We left because it rained.<br>We left due to the rain.'],
+    ['Skutek','therefore + zdanie','It rained. Therefore, we stayed in.'],
+    ['Kontrast','however / nevertheless / nonetheless','It rained. However, we went out.'],
+    ['Porównanie','whereas + zdanie','I drive, whereas she cycles.']
+  ])+enTable('Ta sama myśl, inna konstrukcja',['Łącznik','Co dalej?','Przykład'],[
+    ['Although','zdanie','Although it rained, we ran.'],
+    ['Despite','rzeczownik','Despite the rain, we ran.'],
+    ['In spite of','forma -ing','In spite of feeling tired, we ran.'],
+    ['Though','na końcu wypowiedzi','It rained. We ran, though.']
+  ]);
+}
+function enPatterns(){
+  return enTable('Warunek → skutek',['Typ','Warunek (if)','Skutek'],[
+    ['0 · reguła','Present Simple','Present Simple'],
+    ['1 · możliwe','Present Simple','will + I'],
+    ['2 · hipoteza','Past Simple','would + I'],
+    ['3 · przeszłość','Past Perfect','would have + III'],
+    ['Mixed · skutek teraz','Past Perfect','would + I']
+  ],'en-patterns')+
+  enTable('Ocena przeszłości',['Znaczenie','Początek','Dokończenie'],[
+    ['Rada po fakcie','I should','have called.'],
+    ['Krytyka','You ought not to','have said that.'],
+    ['Możliwość','We could','have won.'],
+    ['Wniosek','It must','have rained.'],
+    ['Żal','I wish I','had called.']
+  ])+'<small>I – forma podstawowa (go) · III – imiesłów (gone)</small>';
+}
+function enBasics(){
+  return enTable('Przedimki',['Forma','Kiedy?','Przykład'],[
+    ['a','głoska spółgłoskowa','a university'],['an','głoska samogłoskowa','an hour'],
+    ['the','znany obiekt','the book I bought'],['—','ogólnie','Water is essential.']
+  ])+enTable('Ile?',['Rodzaj','Policzalne','Niepoliczalne'],[
+    ['Pytanie','How many people?','How much time?'],['Trochę','a few parts','a little time'],['Mało','few parts','little time']
+  ],'en-count')+enTable('Wskazywanie',['Odległość','Jedna rzecz','Kilka rzeczy'],[
+    ['Blisko','this tool','these tools'],['Daleko','that tool','those tools']
+  ])+enTable('Stan i cecha',['Funkcja','Schemat','Przykład'],[
+    ['Stan','know / believe + dopełnienie','I know the answer.'],['Cecha','look / sound / seem + przymiotnik','It sounds good.']
+  ]);
+}
+function enNotes(topics){
+  const t=enTopics[en.topic];
+  const diagram=[enTimes,enLinks,enPrepositions,enPatterns,enBasics][en.topic];
+  return '<div class="en-guide"><div class="en-tools">'+ruSelect('notes','Temat',topics,en.topic)+
+    '<button class="btn primary" data-en="train">Ćwicz ten temat</button></div>'+diagram()+
+    '<details><summary>Zasady i przykłady ('+t.items.length+')</summary>'+
+    t.items.map(q=>'<article><strong>'+q.label+'</strong> · '+q.rule+'<div lang="en">'+enExample(q)+'</div></article>').join('')+'</details></div>';
+}
 function enView(){
   const topics=enTopics.map((t,i)=>[i,t.title]);
-  if(state.tab==='notes'){
-    const t=enTopics[en.topic];
-    return ruSelect('notes','Temat',topics,en.topic)+
-      '<button class="btn primary" data-en="train">Ćwicz ten temat</button>'+
-      t.items.map(q=>'<div class="sent"><div class="body"><strong>'+q.label+'</strong><div class="p">'+q.rule+'</div><div class="t" lang="en">'+enExample(q)+'</div></div></div>').join('');
-  }
+  if(state.tab==='notes')return enNotes(topics);
   const review=state.tab==='repeat';
   const top=review?'<h1>Powtórki SRS</h1>':ruSelect('practice','Temat',[['','Wszystkie tematy'],...topics],en.filter);
   if(!en.queue.length)return top+(review?'<p>Brak powtórek na dziś.</p>':'<p>Seria ukończona.</p>')+
@@ -1357,6 +1491,13 @@ function enBind(main){
     openTab(state.tab);
   };
   main.onclick=e=>{
+    const time=e.target.closest('[data-time]')?.dataset.time;
+    if(time!==undefined){
+      en.time=Number(time);
+      render();
+      main.querySelector?.('[data-time="'+en.time+'"]')?.focus({preventScroll:true});
+      return;
+    }
     const action=e.target.closest('[data-en]')?.dataset.en;
     if(action===undefined)return;
     if(action==='train')en.filter=String(en.topic);
