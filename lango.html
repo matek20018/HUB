@@ -39,7 +39,7 @@
   .toggle{display:inline-flex;background:var(--surface-2);border:1.5px solid var(--ink);border-radius:999px;padding:3px}
   .toggle button{border:0;background:transparent;font-family:var(--body);font-weight:600;font-size:13px;padding:8px 15px;border-radius:999px;cursor:pointer;color:var(--ink);transition:.15s;display:flex;align-items:center;gap:7px}
   .toggle button .dot{width:9px;height:9px;border-radius:50%;border:1px solid rgba(0,0,0,.15)}
-  .toggle button[data-l="ru"] .dot{background:var(--ru)}.toggle button[data-l="es"] .dot{background:var(--es)}.toggle button[data-l="zh"] .dot{background:var(--audio)}
+  .toggle button[data-l="ru"] .dot{background:var(--ru)}.toggle button[data-l="en"] .dot{background:var(--ok)}.toggle button[data-l="es"] .dot{background:var(--es)}.toggle button[data-l="zh"] .dot{background:var(--audio)}
   .toggle button.active{background:var(--accent);color:var(--on-accent,#fff)}.toggle button.active .dot{background:var(--on-accent,#fff);border-color:var(--on-accent,#fff)}
   .prog{max-width:1080px;margin:0 auto;padding:2px 18px 10px;display:flex;align-items:center;gap:12px}
   .labbr{display:none}
@@ -317,6 +317,11 @@
   @media(min-width:555px){.ru-heat{grid-template-columns:repeat(15,1fr)}}
   @media(min-width:984px){.ru-heat{grid-template-columns:repeat(30,1fr)}}
   @media(max-width:480px){.ru-stats{gap:10px}.ru-stats small{font-size:12px}.ru-stats .btn{font-size:13px;padding:8px 10px}}
+  body:has([data-l="en"].active) footer{display:none}
+  #main .result + [data-en]{margin-top:12px}
+  #main [lang="en"] b{color:var(--accent)}
+  .sent [lang="en"]{margin-top:7px}
+  @media(max-width:420px){.toggle button{padding:5px 6px}.toggle .dot{display:none}}
 </style>
 </head>
 <body>
@@ -327,7 +332,7 @@
     <div class="streak" id="lvl" title="Zakres materiału"></div>
     <span class="logo">Lan<b>go</b></span>
     <div class="langwrap"><span class="lang-label">Język:</span>
-      <div class="toggle" id="langToggle"><button data-l="ru" class="active"><span class="dot"></span><span class="lfull">Rosyjski</span><span class="labbr">RU</span></button><button data-l="es"><span class="dot"></span><span class="lfull">Hiszpański</span><span class="labbr">ES</span></button><button data-l="zh"><span class="dot"></span><span class="lfull">Chiny</span><span class="labbr">CN</span></button></div>
+      <div class="toggle" id="langToggle"><button data-l="ru" class="active"><span class="dot"></span><span class="lfull">Rosyjski</span><span class="labbr">RU</span></button><button data-l="en"><span class="dot"></span><span class="lfull">Angielski</span><span class="labbr">EN</span></button><button data-l="es"><span class="dot"></span><span class="lfull">Hiszpański</span><span class="labbr">ES</span></button><button data-l="zh"><span class="dot"></span><span class="lfull">Chiny</span><span class="labbr">CN</span></button></div>
     </div>
   </div>
   <div class="prog" id="progRow"><span class="plab">Opanowane</span><span class="ptrack"><i id="progFill"></i></span><span class="pnum" id="progNum">0 / 0 · 0%</span></div>
@@ -857,7 +862,7 @@ m|Cinco euros.|sínko éuros|Pięć euro.|5
 y|Aquí tiene. ¡Adiós!|akí tiéne, adiós|Proszę. Do widzenia!|-1|Cinco minutos, por favor.|sínko minútos, por fabór|Pięć minut, proszę.|x|Tengo cinco años.|téngo sínko ánios|Mam pięć lat.|x
 `)
 };
-let state={lang:"ru",tab:"daily",verbIdx:0,vocabCat:null,fcIdx:0,fcFlip:false,fcDeck:[],daily:{ru:null,es:null},dlg:null,level:{ru:1,es:1},srs:{ru:{},es:{}},stats:{ru:{},es:{}},revIdx:0,revFlip:false,mw:null,zhMode:"list",zhIdx:0,zhFlip:false,zhDeck:null,
+let state={lang:"ru",tab:"daily",verbIdx:0,vocabCat:null,fcIdx:0,fcFlip:false,fcDeck:[],daily:{ru:null,es:null},dlg:null,level:{ru:1,es:1},srs:{ru:{},es:{},en:{}},stats:{ru:{},es:{}},revIdx:0,revFlip:false,mw:null,zhMode:"list",zhIdx:0,zhFlip:false,zhDeck:null,
   spellDeck:[],spellIdx:0,spellChecked:false,spellSession:{done:0,ok:0},known:{ru:new Set(),es:new Set()},
   gen:null,genSess:{ok:0,done:0},streak:null};
 
@@ -1238,7 +1243,141 @@ const ruNav=[
   ['practice','🎯 Ćwiczenia',['cards','srs','gen','drill','dialogs']],
   ['progress','📊 Postępy',['stats']]
 ].map(([id,label,tabs])=>({id,label,tabs}));
-function sections(){return state.lang==='ru'?ruNav:SECTIONS;}
+/* Angielski. Ten sam przykład służy do nauki, ćwiczenia i powtórki. */
+const enTopics=`
+Czasy
+ps|Present Simple|My shift _ at six every Monday.|starts|start|starting|Stały grafik. W trzeciej osobie liczby pojedynczej dodaj -s.
+pc|Present Continuous|Please call back later. I _ right now.|am driving|drive|have driven|am/is/are + -ing opisuje czynność w toku lub ustalony plan.
+pp|Present Perfect|We _ three turbines so far this week.|have inspected|had inspected|inspect|have/has + III forma. Liczy się wynik do teraz.
+ppc|Present Perfect Continuous|We _ for the ferry since dawn and we’re still here.|have been waiting|were waiting|wait|have/has been + -ing podkreśla czas trwania do teraz.
+past|Past Simple|The parts _ yesterday.|arrived|have arrived|arrive|II forma. Yesterday wskazuje zakończony okres w przeszłości.
+pastc|Past Continuous|I _ home when the phone rang.|was driving|am driving|have been driving|was/were + -ing pokazuje czynność w toku w chwili innego zdarzenia.
+pastp|Past Perfect|By the time I reached the gate, the plane _ already left.|had|has|was|had + III forma. Samolot odleciał przed moim przybyciem.
+pastpc|Past Perfect Continuous|When the bus finally came, we _ for over an hour.|had been waiting|have been waiting|are waiting|had been + -ing podkreśla czas trwania przed wydarzeniem w przeszłości.
+fs|Future Simple|I promise I _ you tomorrow.|will call|called|have called|will + czasownik w formie podstawowej pasuje do obietnicy.
+fc|Future Continuous|This time tomorrow, we _ over Denmark.|will be flying|were flying|have flown|will be + -ing opisuje czynność w toku w konkretnym momencie przyszłości.
+fp|Future Perfect|By next Friday, we _ all the reports.|will have finished|had finished|have finished|will have + III forma opisuje wynik osiągnięty do przyszłego terminu.
+fpc|Future Perfect Continuous|By June, I _ here for five years.|will have been working|had been working|will working|will have been + -ing podkreśla czas trwania do przyszłego momentu.
+
+Łączenie zdań
+long|As long as|You can borrow my car _ you bring it back by six.|as long as|despite|because of|Warunek „pod warunkiem że”. W znaczeniu czasowym „tak długo jak”.
+because|Because|We stayed home _ it was raining.|because|because of|due to|Po because podaj przyczynę w zdaniu z podmiotem i czasownikiem.
+due|Due to|The delay was _ heavy fog.|due to|because|although|Due to, owing to i because of łączą się z rzeczownikiem lub formą -ing.
+owing|Owing to|_ a shortage of parts, the repair took longer.|Owing to|Even though|Because|Owing to wprowadza przyczynę. Tu jest nią brak części.
+there|Therefore|The last train had left. _, we took a taxi.|Therefore|Although|Whereas|Therefore wprowadza skutek. Między pełnymi zdaniami można postawić kropkę.
+how|However|We expected a long delay. _, we arrived on time.|However|Therefore|Although|However sygnalizuje kontrast. Nevertheless i nonetheless podkreślają „mimo to”.
+although|Although|_ it was cold, we went for a walk.|Although|Despite|In spite of|Although i though łączą się ze zdaniem. Even though mocniej podkreśla kontrast.
+despite|Despite|_ being tired, I finished the report.|Despite|Although|Even though|Po despite użyj rzeczownika, formy -ing lub the fact that ze zdaniem.
+spite|In spite of|We went ahead _ the fact that it was raining.|in spite of|despite of|even though|In spite of zawiera of. Samo despite występuje bez of.
+where|Whereas|I prefer early shifts, _ my colleague prefers nights.|whereas|despite|because of|Whereas zestawia dwie różne sytuacje w jednym zdaniu.
+though|Though na końcu|The hotel was expensive. The view was great, _.|though|although|whereas|W rozmowie though na końcu zdania wyraża kontrast.
+
+Przyimki
+at|At|The briefing starts _ 7 a.m.|at|on|in|At przy konkretnej godzinie, także at night i at noon.
+on|On|We fly home _ Friday morning.|on|at|in|On przy dniach, datach i porach konkretnego dnia.
+in|In|The project began _ October.|in|on|at|In przy miesiącach, latach i porach dnia, np. in the morning.
+by|By|Please submit the report _ Friday at the latest.|by|until|for|By wyznacza najpóźniejszy termin wykonania czynności.
+until|Until|Stay here _ I get back.|until|by|during|Until wskazuje, do kiedy trwa stan lub czynność.
+since|Since|I’ve lived here _ 2022.|since|for|during|Since wskazuje początek okresu.
+for|For|I’ve worked here _ six months.|for|since|during|For opisuje długość okresu.
+train|W transporcie|I’m sitting _ the train to Berlin.|on|at|by|On a train, bus, plane lub bike. W aucie i taksówce używamy in.
+car|Sposób podróży|We travelled _ car.|by|on|in|By car opisuje sposób podróży. In the car wskazuje miejsce.
+place|Miejsce|Meet me _ the entrance.|at|on|to|At wskazuje punkt spotkania. In oznacza wnętrze lub obszar, on powierzchnię.
+
+Konstrukcje gramatyczne
+zero|Zero conditional|If you heat ice enough, it _.|melts|melt|melting|Ogólna zasada. W obu częściach używamy Present Simple.
+first|First conditional|If the weather _ tomorrow, we’ll go sailing.|improves|will improve|improved|Realna możliwość. Po if użyj Present Simple, w drugiej części will + czasownik.
+second|Second conditional|If I were you, I _ the offer tomorrow.|would accept|will accept|would have accepted|Hipotetyczna sytuacja teraz. If + Past Simple, potem would + czasownik.
+third|Third conditional|If I had left earlier, I _ the train yesterday.|would have caught|would catch|will catch|Niezrealizowana przeszłość. If + Past Perfect, potem would have + III forma.
+mixed|Mixed conditional|If I had slept better last night, I _ so tired now.|wouldn’t be|wouldn’t have been|won’t be|Przeszły warunek ma skutek teraz, dlatego po would użyj formy podstawowej.
+should|Should have|I should _ you about the delay yesterday.|have told|have tell|told|Should have + III forma mówi, co należało zrobić wcześniej.
+ought|Ought to have|You ought not _ to her like that yesterday.|to have spoken|have spoken|to have spoke|Ought not to have + III forma wyraża krytykę przeszłego zachowania.
+could|Could have|We could _ a taxi, but we walked instead.|have taken|have took|took|Could have + III forma może wskazywać niewykorzystaną możliwość.
+must|Must have|The ground is wet. It must _ last night.|have rained|has rained|rain|Must have + III forma wyraża mocny wniosek o przeszłości.
+wish|I wish|I failed yesterday’s exam. I wish I _ harder for it.|had studied|have studied|will study|I wish + Past Perfect wyraża żal dotyczący przeszłości.
+
+Podstawy gramatyki
+a|A|She works at _ university.|a|an|—|A przed głoską spółgłoskową. University zaczyna się od dźwięku podobnego do polskiego j.
+an|An|It took us _ hour to get there.|an|a|—|An przed głoską samogłoskową. W hour litera h jest niema.
+the|The|I bought a book yesterday. _ book is about wind farms.|The|An|—|The wskazuje znany już obiekt. Używamy go też m.in. przy nazwach rzek.
+none|Brak przedimka|We all need _ water to survive.|—|A|An|Przy ogólnym znaczeniu rzeczownika niepoliczalnego pomijamy przedimek. Kreska oznacza brak słowa.
+many|How many|How _ people are on your team?|many|much|little|Many łączy się z liczbą mnogą. Jedna osoba to a person, kilka osób to people.
+much|How much|How _ information do we need?|much|many|few|Much łączy się z rzeczownikami niepoliczalnymi, np. information, advice i equipment.
+few|A few|We have _ spare parts left.|a few|a little|much|A few oznacza kilka sztuk. Few podkreśla, że jest ich mało.
+little|A little|There’s still _ time before departure.|a little|a few|many|A little oznacza trochę, little podkreśla niedobór. Czas jako zasób jest niepoliczalny.
+those|This, that, these, those|Can you see _ turbines over there?|those|that|this|Blisko użyj this lub these, dalej that lub those. These i those są w liczbie mnogiej.
+know|Czasowniki stanu|I _ the answer now.|know|am knowing|knows|Stan wiedzy zwykle opisujemy formą Simple. Podobnie z believe i understand.
+seem|Opis cechy|That idea sounds _.|reasonable|reasonably|reason|Po sound, seem, look, smell i taste w funkcji łącznika cechę opisuje przymiotnik.
+`.trim().split('\n\n').map(group=>{
+  const [title,...rows]=group.split('\n');
+  return {title,items:rows.map(row=>{
+    const [id,label,prompt,answer,b,c,rule]=row.split('|');
+    return {id,label,prompt,answer,options:[answer,b,c],rule};
+  })};
+});
+const enAll=enTopics.flatMap(t=>t.items);
+const en={topic:0,filter:'',queue:[],q:null};
+function enDue(){return enAll.filter(q=>state.srs.en[q.id]?.due<=todayDay());}
+function enNav(){
+  return [['notes','📚 Nauka'],['practice','🎯 Generator zdań'],['repeat','↻ SRS · '+enDue().length]]
+    .map(([id,label])=>({id,label,tabs:[id]}));
+}
+function enStart(tab){
+  en.q=null;
+  en.queue=tab==='repeat'?shuffle(enDue()):tab==='practice'?shuffle(enTopics[en.filter]?.items||enAll).slice(0,10):[];
+}
+function enExample(q){
+  return q.answer==='—'?q.prompt.replace(' _ ',' '):q.prompt.replace('_','<b>'+q.answer+'</b>');
+}
+function enView(){
+  const topics=enTopics.map((t,i)=>[i,t.title]);
+  if(state.tab==='notes'){
+    const t=enTopics[en.topic];
+    return ruSelect('notes','Temat',topics,en.topic)+
+      '<button class="btn primary" data-en="train">Ćwicz ten temat</button>'+
+      t.items.map(q=>'<div class="sent"><div class="body"><strong>'+q.label+'</strong><div class="p">'+q.rule+'</div><div class="t" lang="en">'+enExample(q)+'</div></div></div>').join('');
+  }
+  const review=state.tab==='repeat';
+  const top=review?'<h1>Powtórki SRS</h1>':ruSelect('practice','Temat',[['','Wszystkie tematy'],...topics],en.filter);
+  if(!en.queue.length)return top+(review?'<p>Brak powtórek na dziś.</p>':'<p>Seria ukończona.</p>')+
+    '<button class="btn primary" data-en="more">'+(review?'Generator zdań':'Kolejne 10 zdań')+'</button>';
+  if(!en.q)en.q={...en.queue[0],options:shuffle(en.queue[0].options)};
+  const q=en.q,done=q.pick!==undefined,ok=q.pick===q.answer;
+  const prompt=done?enExample(q):q.prompt.replace('_','___');
+  const head='<div class="goalcard"><div class="glab">'+(review?'Pozostało '+en.queue.length:'Zdanie '+(11-en.queue.length)+' / 10')+'</div><div class="gpol" lang="en">'+prompt+'</div></div>';
+  return top+head+(done?
+    '<div role="status" class="result '+(ok?'good':'bad')+'"><div class="status">'+(ok?'Dobrze!':'Twój wybór — '+q.pick+' · Do powtórki w SRS')+'</div>'+q.rule+'</div><button class="btn primary" data-en="next">Dalej ›</button>':
+    '<div class="q-opts">'+q.options.map((v,i)=>'<button class="q-opt" data-en="'+i+'">'+v+'</button>').join('')+'</div>'+(q.options.includes('—')?'<small>— oznacza brak przedimka</small>':''));
+}
+function enBind(main){
+  main.onchange=e=>{
+    const key=e.target.dataset.ruSelect;
+    if(key==='notes')en.topic=+e.target.value;
+    else en.filter=e.target.value;
+    openTab(state.tab);
+  };
+  main.onclick=e=>{
+    const action=e.target.closest('[data-en]')?.dataset.en;
+    if(action===undefined)return;
+    if(action==='train')en.filter=String(en.topic);
+    if(action==='train'||action==='more')return openTab('practice');
+    const q=en.q;
+    if(action==='next'){
+      const item=en.queue.shift();
+      if(state.tab==='repeat'&&q.pick!==q.answer)en.queue.push(item);
+      en.q=null;
+    }else{
+      if(q.pick!==undefined)return;
+      q.pick=q.options[+action];
+      if(q.pick!==q.answer)srsMiss(q.id);
+      else if(state.tab==='repeat')srsHit(q.id);
+      initStreak();
+    }
+    render();
+  };
+}
+
+function sections(){return state.lang==='en'?enNav():state.lang==='ru'?ruNav:SECTIONS;}
 const ruDefault=()=>({range:0,number:12,lesson:0,verb:'идти',tense:0,topic:'',mode:'tiles',focus:'',category:'',last:''});
 let ruUI=ruDefault();
 function ruCount(id){return dailyCur().counts?.[id]||0;}
@@ -1914,9 +2053,9 @@ function fullDeck(l){
 function saveLevel(){const s=loadStore();s.level=state.level;saveStore(s);}
 const SRS_INT=[0,1,3,7,14,30];
 function todayDay(){return Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);}
-function saveSrs(){const s=loadStore();s.srs={ru:state.srs.ru,es:state.srs.es};saveStore(s);}
-function srsHit(t){const g=state.srs[state.lang];const e=g[t]||{box:0,hits:0,misses:0};e.box=Math.min((e.box||0)+1,5);e.hits=(e.hits||0)+1;e.due=todayDay()+SRS_INT[e.box];e.last=todayDay();g[t]=e;if(state.lang!=='ru'&&e.box>=4){state.known[state.lang].add(t);saveKnown();}saveSrs();}
-function srsMiss(t,source){const g=state.srs[state.lang];const e=g[t]||{box:0,hits:0,misses:0};if(source){e.source=source;delete e.archived;}e.box=state.lang==='ru'?0:Math.max(1,(e.box||0)-2);e.misses=(e.misses||0)+1;e.due=todayDay();e.last=todayDay();g[t]=e;if(state.lang!=='ru'&&e.box<4&&state.known[state.lang].delete(t))saveKnown();saveSrs();}
+function saveSrs(){const s=loadStore();s.srs={...s.srs,...state.srs};saveStore(s);}
+function srsHit(t){const g=state.srs[state.lang];const e=g[t]||{box:0,hits:0,misses:0};e.box=Math.min((e.box||0)+1,5);e.hits=(e.hits||0)+1;e.due=todayDay()+SRS_INT[e.box];e.last=todayDay();g[t]=e;if(state.lang==='es'&&e.box>=4){state.known[state.lang].add(t);saveKnown();}saveSrs();}
+function srsMiss(t,source){const g=state.srs[state.lang];const e=g[t]||{box:0,hits:0,misses:0};if(source){e.source=source;delete e.archived;}e.box=state.lang!=='es'?0:Math.max(1,(e.box||0)-2);e.misses=(e.misses||0)+1;e.due=todayDay();e.last=todayDay();g[t]=e;if(state.lang==='es'&&e.box<4&&state.known[state.lang].delete(t))saveKnown();saveSrs();}
 function srsSoftMiss(t){const e=state.srs[state.lang][t];if(e&&e.box>=4){e.misses=(e.misses||0)+1;e.due=Math.min(e.due,todayDay());e.last=todayDay();saveSrs();}else srsMiss(t);}
 function srsStrong(t){const g=state.srs[state.lang];const e=g[t]||{box:0,hits:0,misses:0};e.box=5;e.hits=(e.hits||0)+1;e.due=todayDay()+SRS_INT[5];e.last=todayDay();g[t]=e;state.known[state.lang].add(t);saveKnown();saveSrs();}
 function hardWords(lang){const s=state.srs[lang];return Object.keys(s).filter(t=>{const e=s[t];return e&&(e.misses||0)>=2&&(e.misses||0)*2>=(e.hits||0);}).sort((a,b)=>(s[b].misses||0)-(s[a].misses||0)).slice(0,5);}
@@ -1986,6 +2125,7 @@ window.addEventListener('blur',pauseLangoTimer);
 window.addEventListener('pagehide',pauseLangoTimer);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)pauseLangoTimer();
+  else if(state.lang==='en'&&state.tab==='repeat'&&!en.q)openTab('repeat');
   else if(state.lang==='ru'&&state.daily.ru?.date!==todayStr())openTab('daily');
 });
 /* streak */
@@ -2023,13 +2163,14 @@ function paintLevel(){
   if(state.lang!=='es')return;
 const el=document.getElementById('lvl');if(el){const r=state.level[state.lang]||1;el.innerHTML='<span style="opacity:.7;margin-right:4px">📚</span>'+[1,2,3].map(n=>'<button data-rng="'+n+'" style="border:none;background:'+(n<=r?'var(--accent)':'transparent')+';color:'+(n<=r?'#fff':'var(--ink-soft)')+';width:22px;height:22px;border-radius:6px;font-family:var(--disp);font-weight:700;font-size:12px;cursor:pointer;margin:0 1px">'+n+'</button>').join('');el.title='Zakres materiału: LVL 1–'+r+' (kliknij, by zmienić)';}}
 
-function applyTheme(){const root=document.documentElement;const v=state.lang==='es'?'--es':state.lang==='zh'?'--audio':'--ru';root.style.setProperty('--accent','var('+v+')');root.style.setProperty('--accent-soft','color-mix(in srgb, var('+v+') 13%, transparent)');document.querySelectorAll('#langToggle button').forEach(b=>b.classList.toggle('active',b.dataset.l===state.lang));}
+function applyTheme(){const root=document.documentElement;const v=state.lang==='en'?'--ok':state.lang==='es'?'--es':state.lang==='zh'?'--audio':'--ru';root.style.setProperty('--accent','var('+v+')');root.style.setProperty('--accent-soft','color-mix(in srgb, var('+v+') 13%, transparent)');document.querySelectorAll('#langToggle button').forEach(b=>b.classList.toggle('active',b.dataset.l===state.lang));}
 function curSection(){return sections().find(s=>s.tabs.indexOf(state.tab)>=0)||SECTIONS[0];}
 function renderTabs(){const cs=curSection();
   document.getElementById('sections').innerHTML=sections().map(s=>'<button data-sec="'+s.id+'" class="'+(s.id===cs.id?'active':'')+'">'+s.label+'</button>').join('');
   const bn=document.getElementById('bottomnav');if(bn){bn.style.display='';bn.innerHTML=sections().map(s=>{const sp=s.label.split(' ');const ic=sp.shift();return '<button data-sec="'+s.id+'" class="'+(s.id===cs.id?'active':'')+'"><span class="bic">'+ic+'</span>'+sp.join(' ')+'</button>';}).join('');}
   const bar=document.getElementById('tabs'),sx=bar.scrollLeft||0;
   bar.style.display=cs.tabs.length===1?'none':'';
+  if(cs.tabs.length===1){bar.innerHTML='';return;}
   bar.innerHTML=cs.tabs.map(id=>{
     const t=TABS.find(x=>x.id===id),ru=state.lang==='ru';
     const label=id==='srs'?'Powtórki SRS · '+ruDue().length:ru?({course:'Zdania',drill:'Odmiana',verbs:'Czasowniki i czasy'}[id]||t.label):t.label;
@@ -2218,7 +2359,18 @@ function viewChina(){const modeBar='<div class="verbpick" style="margin-bottom:4
 }
 function renderZh(){const sec=document.getElementById('sections');if(sec)sec.innerHTML='<button class="active" style="flex:1">🇨🇳 Chiny — przetrwanie</button>';const bn=document.getElementById('bottomnav');if(bn)bn.style.display='none';const tb=document.getElementById('tabs');if(tb)tb.innerHTML='';const lvl=document.getElementById('lvl');if(lvl)lvl.innerHTML='';const pr=document.getElementById('progRow');if(pr)pr.style.display='none';document.getElementById('main').innerHTML=viewChina();bind();}
 function keepScroll(y){window.scrollTo({top:y,left:0,behavior:'instant'});}
-function render(){const _sy=window.scrollY;const _m=document.getElementById('main');if(_m)_m.style.minHeight=_m.offsetHeight+'px';applyTheme();paintStreak();if(state.lang==='zh'){renderZh();keepScroll(_sy);if(_m)requestAnimationFrame(()=>{_m.style.minHeight='';});return;}const pr=document.getElementById('progRow');if(pr)pr.style.display='';renderTabs();const map={guide:viewGuide,daily:viewDaily,alpha:viewAlpha,numbers:viewNumbers,verbs:viewVerbs,phrases:viewPhrases,sentences:viewSentences,gen:viewGen,vocab:viewVocab,cards:viewCards,dialogs:viewDialogs,spell:viewSpell,review:viewReview,missing:viewMissing,stats:viewStats,race:viewRace};
+function render(){const _sy=window.scrollY;const _m=document.getElementById('main');if(_m)_m.style.minHeight=_m.offsetHeight+'px';applyTheme();paintStreak();if(state.lang==='zh'){renderZh();keepScroll(_sy);if(_m)requestAnimationFrame(()=>{_m.style.minHeight='';});return;}const pr=document.getElementById('progRow');const english=state.lang==='en';
+  if(pr)pr.style.display=english?'none':'';
+  renderTabs();
+  if(english){
+    paintLevel();
+    _m.innerHTML=enView();
+    enBind(_m);
+    _m.style.minHeight=_sy?Math.max(0,_sy+window.innerHeight-_m.offsetTop)+'px':'';
+    keepScroll(_sy);
+    return;
+  }
+  const map={guide:viewGuide,daily:viewDaily,alpha:viewAlpha,numbers:viewNumbers,verbs:viewVerbs,phrases:viewPhrases,sentences:viewSentences,gen:viewGen,vocab:viewVocab,cards:viewCards,dialogs:viewDialogs,spell:viewSpell,review:viewReview,missing:viewMissing,stats:viewStats,race:viewRace};
   if(state.lang==='ru')Object.assign(map,{daily:ruDaily,cards:ruCards,srs:ruCards,gen:ruExercise,drill:ruExercise,stats:ruStats,phrases:()=>ruHead('Nauka','Zwroty')+readbar('Przesłuchaj wszystkie')+tileGrid(ruPhrases.map(([s,p])=>[s,'',p])),verbs:ruVerbView,course:ruCourse,numbers:ruNumbers,vocab:ruVocabulary});
   document.getElementById('main').innerHTML=(map[state.tab]||viewGuide)();updateProgress();paintLevel();bind();
   // Krótszy wynik nie może zmniejszyć wysokości strony poniżej bieżącego widoku.
@@ -2277,6 +2429,7 @@ function bind(){
   }
 }
 function openTab(tab,keep=false,routine=null){
+  if(state.lang==='en')enStart(tab);
   if(state.lang==='ru'&&!keep){
     ruUI.routine=routine;
     if(tab==='cards'||tab==='srs'){ruUI.pile=null;ruUI.card=null;ruUI.undo=null;state.fcFlip=false;}
@@ -2314,13 +2467,13 @@ document.getElementById('lvl').addEventListener('click',e=>{
 document.getElementById('langToggle').addEventListener('click',e=>{
   const b=e.target.closest('[data-l]');if(!b)return;
   state.lang=b.dataset.l;state.verbIdx=0;
-  if(state.lang==='ru'){ruUI=ruDefault();state.tab='daily';}else initStreak();
+  if(state.lang==='ru'){ruUI=ruDefault();state.tab='daily';}else if(state.lang==='en')state.tab='notes';else initStreak();
   if(!sections().some(s=>s.tabs.includes(state.tab)))state.tab=sections()[0].tabs[0];
 resetExercises();window.scrollTo(0,0);
 });
 
 /* init: restore known + streak */
-(function(){const st=loadStore();if(st.known){if(st.known.ru)state.known.ru=new Set(st.known.ru);if(st.known.es)state.known.es=new Set(st.known.es);}if(st.level){state.level.es=st.level.es||1;}if(st.srs){if(st.srs.ru)state.srs.ru=st.srs.ru;if(st.srs.es)state.srs.es=st.srs.es;}if(st.stats){if(st.stats.ru)state.stats.ru=st.stats.ru;if(st.stats.es)state.stats.es=st.stats.es;}['ru','es'].forEach(lg=>{state.known[lg].forEach(t=>{if(!state.srs[lg][t])state.srs[lg][t]={box:4,hits:1,misses:0,due:todayDay()+SRS_INT[4]};});});state.streak=st.streak||null;initDaily();})();
+(function(){const st=loadStore();if(st.known){if(st.known.ru)state.known.ru=new Set(st.known.ru);if(st.known.es)state.known.es=new Set(st.known.es);}if(st.level){state.level.es=st.level.es||1;}if(st.srs){state.srs.en=st.srs.en||{};if(st.srs.ru)state.srs.ru=st.srs.ru;if(st.srs.es)state.srs.es=st.srs.es;}if(st.stats){if(st.stats.ru)state.stats.ru=st.stats.ru;if(st.stats.es)state.stats.es=st.stats.es;}['ru','es'].forEach(lg=>{state.known[lg].forEach(t=>{if(!state.srs[lg][t])state.srs[lg][t]={box:4,hits:1,misses:0,due:todayDay()+SRS_INT[4]};});});state.streak=st.streak||null;initDaily();})();
 ruMigrateErrors();
 
 timerPaint();render();

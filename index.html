@@ -1398,7 +1398,7 @@ setInterval(()=>{if(langoLoaded)checkLango()},3000);
 $("#langoBanner").onclick=reloadLango;
 function langoSummary(){
   const v=get("lango");if(!v)return null;const td=Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);let due=0,mastered=0;
-  ["ru","es"].forEach(l=>{const s=v.srs&&v.srs[l];if(s)Object.values(s).forEach(e=>{if(!e||e.archived)return;if(e.due<=td)due++;if(l==="ru"?e.manual:e.box>=4)mastered++})});
+  ["ru","es","en"].forEach(l=>{const s=v.srs&&v.srs[l];if(s)Object.values(s).forEach(e=>{if(!e||e.archived)return;if(e.due<=td)due++;if(l==="ru"?e.manual:l==="es"&&e.box>=4)mastered++})});
   let st=0;if(v.streak&&v.streak.date){const y=today();y.setDate(y.getDate()-1);if(v.streak.date===keyOf(today())||v.streak.date===keyOf(y))st=v.streak.count||0}
   return{due,mastered,streak:st};
 }

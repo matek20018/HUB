@@ -69,6 +69,9 @@ const checks=async()=>{
       S.kv.lango={v};
       assert.equal(langoSummary().mastered,2);
       assert.equal(langoSummary().due,0);
+      S.kv.lango.v=mergeLango(v,{srs:{en:{past:{box:4,due:0}}}});
+      assert.equal(langoSummary().due,1);
+      assert.equal(langoSummary().mastered,2);
       delete S.kv.lango;
     }
   }

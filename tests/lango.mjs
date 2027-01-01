@@ -463,6 +463,55 @@ const checks=()=>{
     assert.equal(spoken.length,n+Number(mode==='listen'));
     if(mode==='listen')assert.equal(spoken.at(-1).text,sentence(ruUI.q.s));
   }
+  // Angielski korzysta ze wspólnego magazynu, ale ocenia wyłącznie zdania.
+  const beforeRu=JSON.stringify(state.srs.ru),beforeEs=JSON.stringify(state.srs.es);
+  select('langToggle',{l:'en'});
+  assert.equal(state.tab,'notes');
+  assert.deepEqual(sections().map(x=>x.id),['notes','practice','repeat']);
+  assert.equal(enAll.length,54);
+  assert.equal(new Set(enAll.map(q=>q.id)).size,enAll.length);
+  const clickEn=action=>main.onclick({target:{closest:()=>({dataset:{en:String(action)}})}});
+  const answerEn=correct=>clickEn(en.q.options.findIndex(v=>(v===en.q.answer)===correct));
+  for(const [i,t] of enTopics.entries()){
+    select('sections',{sec:'notes'});
+    main.onchange({target:{dataset:{ruSelect:'notes'},value:String(i)}});
+    for(const q of t.items){
+      assert(q.label&&q.rule&&q.options.every(Boolean));
+      assert.equal(q.prompt.split('_').length,2);
+      assert.equal(new Set(q.options).size,3);
+      assert(main.innerHTML.includes(enExample(q)));
+    }
+    clickEn('train');
+    assert.equal(en.queue.length,10);
+    assert(en.queue.every(q=>t.items.includes(q)));
+    assert.equal(new Set(en.queue).size,10);
+    while(en.q){
+      const q=en.q;
+      answerEn(true);assert(main.innerHTML.includes(q.rule));clickEn('next');
+    }
+    assert.match(main.innerHTML,/Seria ukończona/);
+  }
+  assert.equal(enDue().length,0);
+  main.onchange({target:{dataset:{ruSelect:'practice'},value:''}});
+  const failed=en.q.id;
+  answerEn(false);answerEn(false);
+  assert.equal(loadStore().srs.en[failed].misses,1);
+  select('langToggle',{l:'es'});saveSrs();
+  assert.equal(loadStore().srs.en[failed].due,todayDay());
+  select('langToggle',{l:'en'});
+  select('bottomnav',{sec:'repeat'});
+  assert.equal(en.q.id,failed);
+  answerEn(false);clickEn('next');assert.equal(en.q.pick,undefined);
+  for(const [i,days] of [1,3,7,14,30].entries()){
+    if(i){state.srs.en[failed].due=todayDay();openTab('repeat');}
+    answerEn(true);clickEn('next');
+    assert.equal(loadStore().srs.en[failed].due,todayDay()+days);
+    assert.match(main.innerHTML,/Brak powtórek/);
+  }
+  assert.equal(JSON.stringify(state.srs.ru),beforeRu);
+  assert.equal(JSON.stringify(state.srs.es),beforeEs);
+  select('langToggle',{l:'ru'});
+  assert.equal(state.tab,'daily');
 
 };
 const appSpoken=[];
