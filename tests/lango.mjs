@@ -478,11 +478,17 @@ const checks=()=>{
     assert.match(main.innerHTML,/<table /);
     assert.match(main.innerHTML,/<details>/);
     assert.doesNotMatch(main.innerHTML,/undefined|NaN/);
+    assert.equal(enNoteTones[i].length,t.items.length);
+    for(const [j,q] of t.items.entries())
+      assert(main.innerHTML.includes('<article data-tone="'+enNoteTones[i][j]+'"><strong>'+q.label+'</strong>'));
     if(i===0){
+      assert.doesNotMatch(main.innerHTML,/pionowa kreska/);
+      assert.match(main.innerHTML,/will \+ I forma/);
+      assert.match(main.innerHTML,/have\/has \+ III forma/);
       assert.equal(main.innerHTML.match(/data-time="/g).length,12);
       for(const [time,q] of t.items.entries()){
         main.onclick({target:{closest:()=>({dataset:{time:String(time)}})}});
-        assert(main.innerHTML.includes('<h2>'+q.label+'</h2>'));
+        assert(main.innerHTML.includes('data-tone="'+(time%4)+'"><h2>'+q.label+'</h2>'));
         assert.equal(main.innerHTML.match(/aria-pressed="true"/g).length,1);
         assert(main.innerHTML.includes('class="en-axis"'));
       }

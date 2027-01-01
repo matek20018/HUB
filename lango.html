@@ -340,7 +340,7 @@
   .en-times button:is([aria-pressed=true],:hover){box-shadow:inset 0 0 0 2px var(--tone)}
   .en-times tbody th{padding:4px 10px;font-size:13px}
   .en-guide .en-detail,.en-guide details,.en-pyramid{padding:16px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
-  .en-detail{font-size:15px}
+  .en-guide .en-detail{font-size:15px;background:color-mix(in srgb,var(--tone) 12%,var(--surface))}
   .en-detail [lang],.en-guide details [lang]{font-weight:600;font-size:17px;margin-top:6px}
   .en-axis{margin:26px 0 6px;display:flex;justify-content:space-between;position:relative;border-top:2px solid var(--line);font-size:12px;color:var(--ink-soft);padding-top:9px}
   .en-axis span{position:absolute;left:50%;transform:translateX(-50%)}
@@ -352,7 +352,7 @@
   .en-pyramid strong:first-of-type{padding-top:30px}
   .en-pyramid span{text-align:right;font-weight:600}
   .en-guide summary{cursor:pointer;font-weight:600}
-  .en-guide details article{padding:12px 0;border-top:1px solid var(--line);margin-top:10px;font-size:14px}
+  .en-guide details article{padding:12px;border-radius:8px;background:color-mix(in srgb,var(--tone) 12%,var(--surface));margin-top:10px;font-size:14px}
   .en-guide .en-pre th:first-child{width:14%}
   .en-guide .en-pairs th:first-child{width:30%}
   .en-guide .en-pairs td+td{font-style:italic}
@@ -1375,10 +1375,10 @@ function enStart(tab){
 function enExample(q){
   return q.answer==='—'?q.prompt.replace(' _ ',' '):q.prompt.replace('_','<b>'+q.answer+'</b>');
 }
-function enTable(title,labels,rows,cls='en-pairs'){
+function enTable(title,labels,rows,cls='en-pairs',tones=[]){
   return '<section><h2>'+title+'</h2><table class="'+cls+'" aria-label="'+title+'"><thead><tr>'+
     labels.map(l=>'<th scope="col">'+l+'</th>').join('')+'</tr></thead><tbody>'+
-    rows.map(([key,...values],i)=>'<tr data-tone="'+i%5+'"><th scope="row">'+key+'</th>'+
+    rows.map(([key,...values],i)=>'<tr data-tone="'+(tones[i]??i%5)+'"><th scope="row">'+key+'</th>'+
       values.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
 }
 function enPrepositions(){
@@ -1394,12 +1394,12 @@ function enPrepositions(){
     enTable('Termin i czas trwania',['Przyimek','Znaczenie','Przykład'],[
       ['by','najpóźniej do','Finish by six.'],['until','aż do','Stay until six.'],
       ['since','od kiedy','since 2020'],['for','jak długo','for two years']
-    ]);
+    ],'en-pairs',[3,0,1,2]);
 }
 const enForms=[
-  ['Simple','II forma','I forma / -s','will + I'],
+  ['Simple','II forma','I forma / -s','will + I forma'],
   ['Continuous','was/were + -ing','am/is/are + -ing','will be + -ing'],
-  ['Perfect','had + III','have/has + III','will have + III'],
+  ['Perfect','had + III forma','have/has + III forma','will have + III forma'],
   ['Perfect Continuous','had been + -ing','have/has been + -ing','will have been + -ing']
 ];
 function enTimes(){
@@ -1414,9 +1414,9 @@ function enTimes(){
   const axisLabel=['Zdarzenie lub zwyczaj','Czynność w toku','Wcześniejsze zdarzenie','Czas trwania do danego momentu'][aspect];
   return '<table class="en-times" aria-label="Budowa czasów"><thead><tr>'+periods.map(p=>'<th scope="col">'+p+'</th>').join('')+'</tr></thead><tbody>'+body+
     '</tbody></table><div class="en-detail" aria-live="polite" data-tone="'+aspect+'"><h2>'+q.label+'</h2>'+
-    '<small>'+axisLabel+' · pionowa kreska wskazuje moment odniesienia</small><div class="en-axis" aria-hidden="true" style="--ref:'+ref+'%;--start:'+start+'%;--length:'+length+'%">Przeszłość<span>Teraz</span>Przyszłość</div>'+
+    '<small>'+axisLabel+'</small><div class="en-axis" aria-hidden="true" style="--ref:'+ref+'%;--start:'+start+'%;--length:'+length+'%">Przeszłość<span>Teraz</span>Przyszłość</div>'+
     q.rule+'<div lang="en">'+enExample(q)+'</div></div>'+
-    '<small>I – go · II – went · III – gone · -ing – going</small>';
+    '<small>I forma – go · II forma – went · III forma – gone · -ing – going</small>';
 }
 function enLinks(){
   return enTable('Jak połączyć dwie myśli?',['Funkcja','Konstrukcja','Przykład'],[
@@ -1430,15 +1430,15 @@ function enLinks(){
     ['Despite','rzeczownik','Despite the rain, we ran.'],
     ['In spite of','forma -ing','In spite of feeling tired, we ran.'],
     ['Though','na końcu wypowiedzi','It rained. We ran, though.']
-  ]);
+  ],'en-pairs',[3,3,3,3]);
 }
 function enPatterns(){
   return enTable('Warunek → skutek',['Typ','Warunek (if)','Skutek'],[
     ['0 · reguła','Present Simple','Present Simple'],
-    ['1 · możliwe','Present Simple','will + I'],
-    ['2 · hipoteza','Past Simple','would + I'],
-    ['3 · przeszłość','Past Perfect','would have + III'],
-    ['Mixed · skutek teraz','Past Perfect','would + I']
+    ['1 · możliwe','Present Simple','will + I forma'],
+    ['2 · hipoteza','Past Simple','would + I forma'],
+    ['3 · przeszłość','Past Perfect','would have + III forma'],
+    ['Mixed · skutek teraz','Past Perfect','would + I forma']
   ],'en-patterns')+
   enTable('Ocena przeszłości',['Znaczenie','Początek','Dokończenie'],[
     ['Rada po fakcie','I should','have called.'],
@@ -1446,7 +1446,7 @@ function enPatterns(){
     ['Możliwość','We could','have won.'],
     ['Wniosek','It must','have rained.'],
     ['Żal','I wish I','had called.']
-  ])+'<small>I – forma podstawowa (go) · III – imiesłów (gone)</small>';
+  ])+'<small>I forma – go · III forma – gone</small>';
 }
 function enBasics(){
   return enTable('Przedimki',['Forma','Kiedy?','Przykład'],[
@@ -1456,17 +1456,24 @@ function enBasics(){
     ['Pytanie','How many people?','How much time?'],['Trochę','a few parts','a little time'],['Mało','few parts','little time']
   ],'en-count')+enTable('Wskazywanie',['Odległość','Jedna rzecz','Kilka rzeczy'],[
     ['Blisko','this tool','these tools'],['Daleko','that tool','those tools']
-  ])+enTable('Stan i cecha',['Funkcja','Schemat','Przykład'],[
+  ],'en-pairs',[4,4])+enTable('Stan i cecha',['Funkcja','Schemat','Przykład'],[
     ['Stan','know / believe + dopełnienie','I know the answer.'],['Cecha','look / sound / seem + przymiotnik','It sounds good.']
   ]);
 }
+const enNoteTones=[
+  [0,1,2,3,0,1,2,3,0,1,2,3], // Simple, Continuous, Perfect, Perfect Continuous
+  [0,1,1,1,2,3,3,3,3,4,3], // warunek, przyczyna, skutek, kontrast, porównanie
+  [0,1,2,3,0,1,2,1,3,0], // AT, ON, IN, BY; sposób podróży i miejsce
+  [0,1,2,3,4,0,1,2,3,4], // wiersze obu tabel konstrukcji
+  [0,1,2,3,0,0,1,1,4,0,1] // wiersze przedimków, ilości, wskazywania i stanu
+];
 function enNotes(topics){
   const t=enTopics[en.topic];
   const diagram=[enTimes,enLinks,enPrepositions,enPatterns,enBasics][en.topic];
   return '<div class="en-guide"><div class="en-tools">'+ruSelect('notes','Temat',topics,en.topic)+
     '<button class="btn primary" data-en="train">Ćwicz ten temat</button></div>'+diagram()+
     '<details><summary>Zasady i przykłady ('+t.items.length+')</summary>'+
-    t.items.map(q=>'<article><strong>'+q.label+'</strong> · '+q.rule+'<div lang="en">'+enExample(q)+'</div></article>').join('')+'</details></div>';
+    t.items.map((q,i)=>'<article data-tone="'+enNoteTones[en.topic][i]+'"><strong>'+q.label+'</strong> · '+q.rule+'<div lang="en">'+enExample(q)+'</div></article>').join('')+'</details></div>';
 }
 function enView(){
   const topics=enTopics.map((t,i)=>[i,t.title]);
