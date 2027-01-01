@@ -125,26 +125,23 @@ input[type=text],input[type=email],input[type=password],input[type=url]{font:inh
 .nav{display:flex;gap:4px}
 #todayBtn{width:auto}
 .nav button{background:var(--surface);border:1px solid var(--line);border-radius:8px;width:32px;height:32px;cursor:pointer}
-.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
-.dow{font-size:11px;color:var(--muted);text-align:center;text-transform:uppercase;letter-spacing:.06em}
-.day{position:relative;aspect-ratio:1;border-radius:9px;background:var(--surface);border:1px solid var(--line);font-family:var(--f-mono);font-size:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0}
-.day.hasnote::after{content:"";position:absolute;left:30%;right:30%;bottom:4px;height:2px;border-radius:2px;background:var(--fg);opacity:.55}
-.day.out{visibility:hidden} .day.future{opacity:.4;cursor:default}
-.day.sel{border-color:var(--fg);border-width:2px} .day.full{background:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dow{font-size:11px;color:var(--muted);text-align:center;text-transform:uppercase;letter-spacing:.06em;padding-bottom:3px}
+.day{position:relative;min-height:50px;border-radius:8px;background:var(--surface);border:1px solid transparent;font:13px var(--f-mono);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:6px 0 9px}
+.day.hasnote::after{content:"";position:absolute;bottom:3px;width:10px;height:2px;border-radius:2px;background:var(--fg);opacity:.6}
+.day.future{opacity:.4;cursor:default}
+.day.full{background:color-mix(in srgb,var(--ok) 10%,var(--surface))}
+.day.today{border-color:var(--fg);font-weight:700}
+.day.sel{background:color-mix(in srgb,var(--fg) 15%,var(--surface))}
+.dayTracks{display:grid;gap:2px;width:min(62%,40px);min-height:3px}
+.dayTracks i{height:3px;border-radius:2px;background:linear-gradient(to right,var(--c) var(--fill),var(--line) var(--fill))}
 .dots{display:flex;gap:3px}
 .dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
-@media (max-width:460px){.stats{grid-template-columns:repeat(2,1fr)}}
-.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid;gap:4px}
-.stat .lab{font-size:12px;color:var(--muted)}
-.stat .pct{font-family:var(--f-mono);font-size:18px}
-.stat .bar{height:4px;border-radius:4px;background:var(--soft);overflow:hidden}
-.stat .bar span{display:block;height:100%;background:var(--c)}
-.stat .cnt{font-size:11px;color:var(--muted)}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:10px}
-.legend span{display:inline-flex;align-items:center;gap:6px}
-.legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
-.nmark{width:12px!important;height:2px!important;border-radius:2px!important;background:var(--fg);opacity:.55}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:5px;overflow-wrap:anywhere}
+.legend i,.dayTip i{flex:none;width:12px;height:3px;border-radius:2px;background:var(--c)}
+.legend b{font:11px var(--f-mono);color:var(--fg)}
+.nmark{height:2px!important;background:var(--fg)!important;opacity:.6}
 .notes{display:flex;flex-direction:column;margin-top:14px;border-top:1px solid var(--line)}
 .notes button{background:none;border:none;border-bottom:1px solid var(--line);text-align:left;padding:9px 0;display:grid;grid-template-columns:52px 1fr;gap:10px;cursor:pointer}
 .notes .nd{font-family:var(--f-mono);font-size:12px;color:var(--muted);padding-top:2px}
@@ -184,10 +181,10 @@ h2 .sc{font-family:var(--f-mono);letter-spacing:0;text-transform:none;color:var(
 .wd .wn{font-family:var(--f-mono);font-size:12px}
 .wd.today{background:var(--soft)}
 .wd.future{opacity:.35;cursor:default}
-.wd:not(:disabled):hover,.day:not(:disabled):hover{background:var(--soft)}
-.day .dots,.wd .dots{max-width:100%;gap:2px;justify-content:center;flex-wrap:wrap}
-.day .dots i,.wd .dots i{width:5px;height:5px}
-.stat,.stat .lab,.hsub,.ytile .big{min-width:0;overflow-wrap:anywhere}
+.wd:not(:disabled):hover,.day:not(:disabled):not(.sel):hover{background:var(--soft)}
+.wd .dots{max-width:100%;gap:2px;justify-content:center;flex-wrap:wrap}
+.wd .dots i{width:5px;height:5px}
+.hsub,.ytile .big{min-width:0;overflow-wrap:anywhere}
 .wd.full .wn{font-weight:700}
 .mbars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:10px}
 .mb{min-width:0;overflow-wrap:anywhere;display:grid;gap:4px;--c:var(--fg)}
@@ -248,31 +245,34 @@ h2 .sc{font-family:var(--f-mono);letter-spacing:0;text-transform:none;color:var(
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:50;max-width:calc(100vw - 32px);box-shadow:0 6px 24px rgba(0,0,0,.25)}
 .toast button{background:transparent;border:0;color:inherit;text-decoration:underline;font:inherit;font-weight:700;padding:8px;margin:-5px 0 -5px 6px;cursor:pointer}
 /* streak protection */
-.day.shield,.wd.shield{background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.wd.shield{background:color-mix(in srgb,var(--ok) 14%,transparent)}
 .day.shield::before{content:"🛡";position:absolute;top:1px;right:3px;font-size:9px}
 .wd.shield .wn::after{content:"🛡";font-size:9px;margin-left:1px}
 /* summary */
 #sumSec{scroll-margin-top:calc(var(--hh) + 12px)}
 .sumbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .seg{display:inline-flex;gap:4px}
-.sumrange{font-size:14px;color:var(--muted);margin:0}
-#sumFilter{width:auto;max-width:100%;font-size:14px;background:var(--surface)}
+.sumrange{font-size:13px;color:var(--muted);margin:0 0 12px}
 #sumSec .sumbar{margin-bottom:12px}
 .sumfull{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px;gap:8px}
 .sumfull span{font-size:12px;color:var(--muted);text-align:center}
 .sumfull b{display:block;color:var(--fg);font:700 21px var(--f-display)}
-#sumChart{margin-top:12px;--ink:var(--ok);font-size:12px;color:var(--muted)}
-.plot{height:154px;position:relative;padding-left:42px}
+#sumChart{position:relative;margin-top:24px;--ink:var(--ok);font-size:12px;color:var(--muted)}
+.plot{height:144px;position:relative;padding-left:40px}
 .axis{position:absolute;inset:0 auto 0 0;width:100%;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
 .axis span{display:flex;gap:7px;align-items:center;line-height:0;font:10px/0 var(--f-mono)}
 .axis span::after{content:"";flex:1;border-top:1px solid var(--line)}
 .bars{display:grid;height:100%;position:relative;gap:1px}
 .bars button{position:relative;border:none;background:none;padding:0;cursor:pointer;color:inherit;min-width:0}
 .bars button:hover,.bars button:focus-visible{background:color-mix(in srgb,var(--ink) 9%,transparent)}
-.bars i{position:absolute;bottom:0;width:78%;max-width:32px;border-radius:5px 5px 1px 1px;left:50%;transform:translateX(-50%);background:var(--ink)}
+.stack{position:absolute;inset:0;margin:auto;height:100%;width:78%;max-width:32px;display:flex;flex-direction:column-reverse;pointer-events:none}
+.stack i{flex:none;background:var(--c)}
+.stack i:last-child{border-radius:4px 4px 0 0}
 .bars small{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);font:11px var(--f-mono)}
 .bars button:disabled{cursor:default;opacity:.45}
-.chartInfo{display:flex;justify-content:space-between;gap:8px;min-height:26px;overflow-wrap:anywhere;margin-bottom:7px}
+.dayTip{position:absolute;width:max-content;z-index:3;pointer-events:none;font-size:12px;max-width:min(260px,100%);padding:9px 12px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px #0002;overflow-wrap:anywhere}
+.dayTip span{display:flex;gap:7px;align-items:center;margin-top:4px}
+.dayTip em{margin-left:auto;white-space:nowrap;font:11px var(--f-mono)}
 .barchart{padding:4px 6px 22px 0}
 .heat{display:grid;gap:12px}
 .heatHalf{display:grid;grid-template-rows:17px repeat(7,1fr);gap:3px}
@@ -317,7 +317,7 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
 #habitDialog::backdrop{background:#10191675}
 #habitForm{margin:0;gap:14px}
 #habitForm h2{margin:0;font-size:18px;letter-spacing:0;text-transform:none;color:var(--fg)}
-#habitForm input,#habitForm select,#sumFilter{border-radius:9px;border:1px solid var(--line);font:inherit;font-size:16px;background:var(--bg);color:var(--fg);padding:9px;width:100%;min-width:0}
+#habitForm input,#habitForm select{border-radius:9px;border:1px solid var(--line);font:inherit;font-size:16px;background:var(--bg);color:var(--fg);padding:9px;width:100%;min-width:0}
 #habitForm label{min-width:0}
 .editPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #unitLabel:not([hidden]){grid-row:2;grid-column:1/-1}
@@ -396,7 +396,6 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
   <section>
     <div class="mhead"><h2 id="monthTitle"></h2>
       <div class="nav"><button id="todayBtn" class="chip">Dzisiaj</button><button id="prevM" aria-label="Poprzedni miesiąc">‹</button><button id="nextM" aria-label="Następny miesiąc">›</button></div></div>
-    <div class="stats" id="stats"></div>
     <div class="grid" id="grid"></div>
     <div class="legend" id="legend"></div>
   </section>
@@ -404,7 +403,7 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
     <div class="sumbar"><h2 style="margin:0">Podsumowanie</h2>
       <div class="row" style="gap:6px"><span class="seg"><button class="chip" data-sum="week">Tydzień</button><button class="chip" data-sum="month">Miesiąc</button><button class="chip" data-sum="year">Rok</button></span>
         <span class="nav"><button id="sumPrev" aria-label="Poprzedni okres">‹</button><button id="sumNext" aria-label="Następny okres">›</button></span></div></div>
-    <div class="sumbar"><p class="sumrange" id="sumRange"></p><select id="sumFilter" aria-label="Filtr nawyków"></select></div>
+    <p class="sumrange" id="sumRange"></p>
     <div class="mbars" id="sumBars"></div>
     <div id="sumChart"></div>
     <div class="sumfull" id="sumFull"></div>
@@ -549,7 +548,7 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
 
 <script>
 "use strict";
-const APP_VERSION="1.16.0";
+const APP_VERSION="1.16.1";
 const $=s=>document.querySelector(s);
 const BASE_HABITS=[
   {k:"read",name:"Czytanie",base:20,opts:[20,30,40]},
@@ -1050,11 +1049,6 @@ function renderHabits(){
   if(document.activeElement!==$("#sLang"))$("#sLang").value=s.lang||"";
   renderMonth();renderSummary();
 }
-function renderLegend(){
-  const vs=keyOf(view),ve=keyOf(new Date(view.getFullYear(),view.getMonth()+1,0));
-  const hs=habitsIn(vs,ve);
-  $("#legend").innerHTML=hs.map(h=>'<span><i style="background:'+hcol(h)+'"></i>'+esc(h.name.toLowerCase())+'</span>').join("")+'<span><i class="nmark"></i>wpis w dzienniku</span>';
-}
 // Keep the selected date, visible month and chart period together across month/year boundaries.
 function openDay(d){
   if(d>today())return;
@@ -1064,34 +1058,45 @@ function openDay(d){
   go("habits");
 }
 $("#todayBtn").onclick=()=>openDay(today());
-function monthDays(v){const t=today();const elapsed=v>t?0:(v.getFullYear()===t.getFullYear()&&v.getMonth()===t.getMonth()?t.getDate():new Date(v.getFullYear(),v.getMonth()+1,0).getDate());const a=[];for(let i=1;i<=elapsed;i++)a.push(new Date(v.getFullYear(),v.getMonth(),i));return a}
+function dayTracks(parts){
+  return '<span class="dayTracks" aria-hidden="true">'+parts.map(({h,ratio})=>
+    '<i style="--c:'+hcol(h)+';--fill:'+ratio*100+'%"></i>').join("")+'</span>';
+}
 function renderMonth(){
-  renderLegend();
   $("#monthTitle").textContent=MONTHS[view.getMonth()]+" "+view.getFullYear();
-  const g=$("#grid");g.innerHTML="";
-  DOW.forEach(x=>{const e=document.createElement("div");e.className="dow";e.textContent=x;g.appendChild(e)});
-  const first=(view.getDay()+6)%7,n=new Date(view.getFullYear(),view.getMonth()+1,0).getDate(),t=today();
-  const days=monthDays(view),el=days.filter(d=>habitsOn(d).length).length;
-  const vs=keyOf(view),ve=keyOf(new Date(view.getFullYear(),view.getMonth()+1,0)),si=streakInfo();
-  const rows=habitsIn(vs,ve).map(h=>{const ad=days.filter(d=>isOn(h,d));return{lab:h.name,c:hcol(h),k:ad.filter(d=>isDone(d,h.k)).length,n:ad.length}})
-    .concat([{lab:"Pełne dni",c:"var(--fg)",k:days.filter(allDone).length,n:el}]);
-  $("#stats").innerHTML=rows.map(r=>{const p=r.n?Math.round(r.k/r.n*100):0;return '<div class="stat" style="--c:'+r.c+'"><span class="lab">'+esc(r.lab)+'</span><span class="pct">'+(r.n?p+"%":"–")+'</span><span class="bar"><span style="width:'+p+'%"></span></span><span class="cnt">'+r.k+' z '+r.n+' dni</span></div>'}).join("");
-  for(let i=0;i<first;i++){const e=document.createElement("div");e.className="day out";g.appendChild(e)}
-  for(let d=1;d<=n;d++){
-    const date=new Date(view.getFullYear(),view.getMonth(),d),dd=dayData(date),fut=date>t,summary=daySummary(date);
-    const b=document.createElement("button");
-    b.className="day"+(fut?" future":"")+(keyOf(date)===keyOf(sel)?" sel":"")+(summary.full?" full":"")+(si.shields.has(keyOf(date))?" shield":"")+(dd.note?" hasnote":"");
-    b.innerHTML=d+'<span class="dots">'+summary.dots+'</span>';
-    b.setAttribute("aria-label",summary.label+(si.shields.has(keyOf(date))?", ochrona serii":""));
-    if(fut)b.disabled=true;else b.onclick=()=>openDay(date);
-    if(+date===+sel)b.setAttribute("aria-current","date");
+  const g=$("#grid"),t=today(),si=streakInfo();
+  const dates=eachDay(...sumRange("month",view)),counts=new Map();
+  g.innerHTML=DOW.map(x=>'<div class="dow">'+x+'</div>').join("");
+  for(const date of dates){
+    const b=document.createElement("button"),fut=date>t,point=summaryPoint(date);
+    const shield=si.shields.has(keyOf(date)),note=!!dayData(date).note;
+    if(date.getDate()===1)b.style.gridColumnStart=weekday(date)+1;
+    const flags={future:fut,today:+date===+t,sel:+date===+sel,full:point.full&&!fut,shield,hasnote:note};
+    b.className=["day",...Object.keys(flags).filter(k=>flags[k])].join(" ");
+    b.innerHTML=date.getDate()+dayTracks(fut?[]:point.parts);
+    const label=pointLabel(point,fut)+(shield?", ochrona serii":"")+(note?", wpis w dzienniku":"");
+    b.setAttribute("aria-label",label);b.title=label;
+    if(flags.today)b.setAttribute("aria-current","date");
+    b.setAttribute("aria-pressed",String(flags.sel));
+    if(fut)b.disabled=true;else{
+      b.onclick=()=>openDay(date);
+      for(const {h,done} of point.parts){
+        if(!counts.has(h.k))counts.set(h.k,{done:0,total:0});
+        const count=counts.get(h.k);count.total++;if(done)count.done++;
+      }
+    }
     g.appendChild(b);
   }
+  const hs=habitsIn(keyOf(view),keyOf(dates.at(-1)));
+  $("#legend").innerHTML=hs.map(h=>{
+    const n=counts.get(h.k),count=n?'<b title="'+Math.round(n.done/n.total*100)+'%">'+n.done+'/'+n.total+'</b>':"";
+    return '<span><i style="--c:'+hcol(h)+'"></i>'+esc(h.name)+count+'</span>';
+  }).join("")+'<span><i class="nmark"></i>wpis w dzienniku</span>';
 }
 $("#prevM").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);renderMonth()};
 $("#nextM").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);renderMonth()};
 /* Period comparison and day-by-day progress */
-let sumMode="week",sumRef=today(),sumFilter="";
+let sumMode="week",sumRef=today();
 try{const stored=localStorage.getItem("hub_sum");if(["month","year"].includes(stored))sumMode=stored}catch(e){}
 function sumRange(mode,ref){
   if(mode==="year")return [new Date(ref.getFullYear(),0,1),new Date(ref.getFullYear(),11,31)];
@@ -1107,13 +1112,25 @@ function comparisonDays(past,previous,ongoing){
   const count=Math.min(past.length,previous.length);
   return [count===past.length?past:past.slice(0,count),previous.slice(0,count)];
 }
-function summaryPoint(d,filter){
-  const v=dayData(d),hs=habitsOn(d).filter(h=>!filter||h.k===filter);
-  // A surplus on one goal cannot compensate for another habit.
-  const progress=hs.reduce((n,h)=>n+(goalMet(v,h)?1:Math.min(1,amountOf(v,h)/h.base)),0);
-  const ratio=hs.length?progress/hs.length:0;
-  return {d,ratio,planned:hs.length,full:hs.length>0&&hs.every(h=>goalMet(v,h)),
-    value:filter&&hs.length?amountOf(v,hs[0]):Math.round(100*ratio)};
+// Each scheduled habit has equal weight. Extra activity cannot fill another habit's segment.
+function summaryPoint(d){
+  const v=dayData(d);
+  const parts=habitsOn(d).map(h=>{
+    const done=goalMet(v,h),amount=amountOf(v,h);
+    const ratio=done?1:Math.min(1,amount/h.base);
+    const value=isCount(h)?formatAmount(h,amount):fmtDuration(Math.round(amount*60));
+    return {h,done,ratio,value};
+  });
+  const planned=parts.length,ratio=planned?parts.reduce((n,x)=>n+x.ratio,0)/planned:0;
+  return {d,parts,planned,ratio,full:planned>0&&parts.every(x=>x.done)};
+}
+function pointTitle(p,future){
+  const value=future?"Przyszły dzień":!p.planned?"Dzień wolny":Math.round(p.ratio*100)+"%";
+  return p.d.getDate()+" "+MONTHS_GEN[p.d.getMonth()]+" · "+value;
+}
+function pointLabel(p,future){
+  const details=future?[]:p.parts.map(({h,value})=>h.name+" "+value);
+  return [pointTitle(p,future),...details].join(", ");
 }
 function periodStats(points){
   let done=0,days=0,run=0,best=0,earned=0,planned=0;
@@ -1139,48 +1156,55 @@ function heatHalf(points){
   });
   return '<div class="heatHalf" style="grid-template-columns:repeat('+cols+',minmax(0,1fr))">'+labels+cells+'</div>';
 }
-function renderChart(points,h,t){
-  const chart=$("#sumChart"),year=sumMode==="year";
-  const unit=h?(isCount(h)?h.unit:"min"):"%";
-  chart.style.setProperty("--ink",h?hcol(h):"var(--ok)");
-  let latest="";
+function stackMarkup(p){
+  const bars=p.parts.filter(x=>x.ratio>0).map(({h,ratio})=>
+    '<i style="--c:'+hcol(h)+';height:'+100*ratio/p.planned+'%"></i>');
+  return '<span class="stack" aria-hidden="true">'+bars.join("")+'</span>';
+}
+function showDayTip(chart,tip,b,p){
+  tip.innerHTML='<b>'+pointTitle(p,false)+'</b>'+p.parts.map(({h,value})=>
+    '<span><i style="--c:'+hcol(h)+'"></i>'+esc(h.name)+'<em>'+esc(value)+'</em></span>').join("");
+  tip.hidden=false;
+  const bounds=chart.getBoundingClientRect(),bar=b.getBoundingClientRect();
+  const x=bar.left-bounds.left+(bar.width-tip.offsetWidth)/2;
+  tip.style.left=Math.max(0,Math.min(x,bounds.width-tip.offsetWidth))+"px";
+  const top=bar.top-tip.offsetHeight-6;
+  tip.style.top=((top>$("#top").getBoundingClientRect().bottom?top:bar.bottom+6)-bounds.top)+"px";
+}
+function renderChart(points,t){
+  const chart=$("#sumChart"),byDay=new Map();
   for(const p of points){
-    const value=p.d>t?"Przyszły dzień":!p.planned?"Dzień wolny":h?formatAmount(h,p.value):p.value+"%";
-    const title=p.d.getDate()+" "+MONTHS_GEN[p.d.getMonth()]+" · "+value;
-    p.attrs='data-day="'+keyOf(p.d)+'" title="'+esc(title)+'" aria-label="'+esc(title)+'"'+(p.d>t?" disabled":"");
-    if(p.d<=t&&p.planned)latest=title;
+    const day=keyOf(p.d);
+    byDay.set(day,p);
+    p.attrs='data-day="'+day+'" aria-label="'+esc(pointLabel(p,p.d>t))+'"'+(p.d>t?" disabled":"");
   }
   let plot;
-  if(year){
+  if(sumMode==="year"){
     plot='<div class="heat">'+heatHalf(points.filter(p=>p.d.getMonth()<6))+heatHalf(points.filter(p=>p.d.getMonth()>=6))+'</div>'+
       '<div class="heatKey">0% '+[0,20,40,60,80,100].map(n=>'<i style="--level:'+n+'%"></i>').join("")+' 100%</div>';
   }else{
-    const max=h?Math.max(1,...points.filter(p=>p.d<=t).map(p=>p.value)):100;
-    const step=10**Math.max(0,Math.floor(Math.log10(max))-1),top=Math.ceil(max/step)*step;
     const bars=points.map((p,i)=>{
       const label=sumMode==="week"?DOW[i]:i===0||(i+1)%5===0?i+1:"";
-      const height=p.d>t||!p.planned?0:Math.max(1.5,p.value/top*100);
-      return '<button '+p.attrs+'><i style="height:'+height+'%;opacity:'+(p.value?1:.25)+'"></i><small>'+label+'</small></button>';
+      return '<button '+p.attrs+'>'+(p.d>t?"":stackMarkup(p))+'<small>'+label+'</small></button>';
     }).join("");
-    const ticks=top===1?[1,0]:[top,top/2,0];
-    plot='<div class="barchart"><div class="plot"><div class="axis">'+ticks.map(n=>'<span>'+n+'</span>').join("")+'</div><div class="bars" style="grid-template-columns:repeat('+points.length+',minmax(0,1fr))">'+bars+'</div></div></div>';
+    plot='<div class="barchart"><div class="plot"><div class="axis"><span>100%</span><span>50%</span><span>0%</span></div>'+
+      '<div class="bars" style="grid-template-columns:repeat('+points.length+',minmax(0,1fr))">'+bars+'</div></div></div>';
   }
-  chart.innerHTML='<div class="chartInfo"><b>'+esc(year?"Realizacja celu · %":unit)+'</b><span>'+esc(latest)+'</span></div>'+plot;
-  const info=chart.querySelector(".chartInfo span");
+  chart.innerHTML=plot+'<div class="dayTip" hidden aria-hidden="true"></div>';
+  const tip=chart.querySelector(".dayTip");
   chart.querySelectorAll("[data-day]").forEach(b=>{
-    b.onfocus=b.onpointerenter=()=>{if(!b.disabled)info.textContent=b.title};
-    b.onclick=()=>openDay(new Date(b.dataset.day+"T00:00:00"));
+    if(b.disabled)return;
+    const p=byDay.get(b.dataset.day);
+    b.onfocus=b.onpointerenter=()=>showDayTip(chart,tip,b,p);
+    b.onblur=b.onpointerleave=()=>tip.hidden=true;
+    b.onkeydown=e=>{if(e.key==="Escape")tip.hidden=true};
+    b.onclick=()=>openDay(p.d);
   });
 }
 function renderSummary(){
   const t=today(),[s,e]=sumRange(sumMode,sumRef),[ps,pe]=sumRange(sumMode,sumShift(sumMode,sumRef,-1));
   const days=eachDay(s,e),past=days.filter(d=>d<=t),pdays=eachDay(ps,pe);
-  const all=habitsIn(keyOf(s),keyOf(e)),selected=all.find(h=>h.k===sumFilter);
-  if(!selected)sumFilter="";
-  const hs=selected?[selected]:all;
-  const filter=$("#sumFilter");
-  filter.innerHTML='<option value="">Wszystkie nawyki</option>'+all.map(h=>'<option value="'+esc(h.k)+'">'+esc(h.name)+'</option>').join("");
-  filter.value=sumFilter;
+  const hs=habitsIn(keyOf(s),keyOf(e));
   const [left,right]=comparisonDays(past,pdays,t<=e);
   const tc=sumTotals(past,hs),cmp=left===past?tc:sumTotals(left,hs),tp=sumTotals(right,hs);
   document.querySelectorAll("[data-sum]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.sum===sumMode)));
@@ -1192,12 +1216,11 @@ function renderSummary(){
     return '<div class="mb" style="--c:'+hcol(h)+'" title="Cel · '+esc(formatAmount(h,goal))+'"><span class="ml">'+esc(h.name)+'<b>'+esc(formatAmount(h,total))+'</b></span>'+
       '<span class="bar"><span style="width:'+(goal?Math.min(100,Math.round(total/goal*100)):0)+'%"></span></span>'+deltaLabel(h,cmp[h.k]-tp[h.k])+'</div>';
   }).join("");
-  const points=days.map(d=>summaryPoint(d,sumFilter)),stats=periodStats(points.slice(0,past.length));
-  renderChart(points,selected,t);
-  const values=[["Realizacja",stats.pct===null?"–":stats.pct+"%"],[selected?"Zaliczone dni":"Pełne dni",stats.days?stats.done+"/"+stats.days:"–"],["Najlepsza seria",stats.best+" "+plDays(stats.best)]];
+  const points=days.map(summaryPoint),stats=periodStats(points.slice(0,past.length));
+  renderChart(points,t);
+  const values=[["Realizacja",stats.pct===null?"–":stats.pct+"%"],["Pełne dni",stats.days?stats.done+"/"+stats.days:"–"],["Najlepsza seria",stats.best+" "+plDays(stats.best)]];
   $("#sumFull").innerHTML=values.map(([name,value])=>'<span><b>'+value+'</b>'+name+'</span>').join("");
 }
-$("#sumFilter").onchange=e=>{sumFilter=e.target.value;renderSummary()};
 document.querySelectorAll("[data-sum]").forEach(b=>b.onclick=()=>{sumMode=b.dataset.sum;try{localStorage.setItem("hub_sum",sumMode)}catch(e){}renderSummary()});
 $("#sumPrev").onclick=()=>{sumRef=sumShift(sumMode,sumRef,-1);renderSummary()};
 $("#sumNext").onclick=()=>{sumRef=sumShift(sumMode,sumRef,1);if(sumRef>today())sumRef=today();renderSummary()};
@@ -1650,8 +1673,8 @@ function renderStart(){
   }
   $("#sYearH").textContent="Podsumowanie · "+yr;
   $("#sYear").innerHTML=hsY.map(h=>'<button class="ytile" style="--c:'+hcol(h)+'" data-go="habits"><span class="k">'+esc(h.name)+'</span><span class="big">'+esc(formatAmount(h,tot[h.k]))+'</span><span class="sub">'+days[h.k]+' '+plDays(days[h.k])+'</span></button>').join("");
-  $("#sYear").querySelectorAll("[data-go]").forEach((b,i)=>b.onclick=()=>{
-    sumFilter=hsY[i].k;sumMode="year";sumRef=today();
+  $("#sYear").querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{
+    sumMode="year";sumRef=today();
     go("habits");$("#sumSec").scrollIntoView({block:"start"});
   });
   const ls=langoSummary();
