@@ -1276,6 +1276,31 @@ function mergeLango(a,b){ // b is the newer one: it wins on everything that can'
   })}
   if(a.streak&&b.streak){const x=a.streak,y=b.streak;const s=(x.date||"")>(y.date||"")?x:(y.date||"")>(x.date||"")?y:(((y.count||0)>=(x.count||0))?y:x);
     o.streak=Object.assign({},s,{best:Math.max(x.best||0,y.best||0,s.count||0)})}
+  // Cofnięcie oceny celowo zmniejsza liczniki i może przywrócić nową kartę.
+  if(a.ruCorrections||b.ruCorrections){
+    o.ruCorrections={};
+    for(const t of keysOf(a.ruCorrections,b.ruCorrections)){
+      const x=a.ruCorrections?.[t]||0,y=b.ruCorrections?.[t]||0;
+      o.ruCorrections[t]=Math.max(x,y);
+      if(x===y||!o.srs?.ru)continue;
+      const entry=(x>y?a:b).srs?.ru?.[t];
+      if(entry)o.srs.ru[t]=entry;else delete o.srs.ru[t];
+    }
+    const x=a.daily?.ru,y=b.daily?.ru;
+    if(x&&y&&x.date===y.date&&(x.undoAt||y.undoAt)){
+      const latest=(x.undoAt||0)>(y.undoAt||0)?a:b;
+      const day=o.daily.ru;
+      day.undoAt=latest.daily.ru.undoAt;
+      if(x.undoAt!==y.undoAt){
+        for(const id of ["fresh","srs"])if(day.counts){
+          const n=latest.daily.ru.counts?.[id];
+          if(n==null)delete day.counts[id];else day.counts[id]=n;
+        }
+        if(o.ruActivity)o.ruActivity[day.date]=latest.ruActivity?.[day.date]||0;
+        o.streak=latest.streak;
+      }
+    }
+  }
   if(a.race||b.race){o.race=Object.assign({},a.race,b.race);keysOf(a.race).forEach(k=>{o.race[k]=Math.max(a.race[k]||0,(b.race||{})[k]||0)})}
   return o;
 }

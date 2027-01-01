@@ -258,6 +258,18 @@
   .flashcard:has(.ru-phon) .fc-inner{display:grid;height:auto;min-height:250px}
   .flashcard:has(.ru-phon) .fc-face{grid-area:1/1;position:relative;padding:38px 16px 18px;overflow-wrap:anywhere}
   @media(max-width:640px){.flashcard:has(.ru-phon) .big{font-size:22px}}
+  .ru-cards{max-width:500px;margin:auto}
+  .ru-options{display:flex;gap:10px}
+  .ru-options label{display:grid;gap:3px;flex:1;min-width:0;margin-bottom:0}
+  .ru-options select{width:100%}
+  .ru-arrows{max-width:460px;margin:10px auto 0}
+  .ru-arrows .btn{background:transparent;border:0;color:var(--ink-soft)}
+  .ru-arrows .btn:disabled{opacity:.45;cursor:default}
+  .ru-undo{display:block;margin:10px auto;border:0;background:none;color:var(--ink-soft);padding:9px;cursor:pointer}
+  .ru-cards .btn{padding:10px;font-size:14px}
+  .ru-cards .fc-face[aria-hidden=true]{pointer-events:none}
+  .ru-cards .fc-ctrl{margin-top:8px}
+  @media(max-width:365px){.ru-cards .btn{font-size:13px;padding:10px 6px}}
   .ru-plan{display:grid;gap:8px;margin:14px 0}
   .ru-task,.ru-step{display:flex;align-items:center;gap:12px;color:var(--ink);font-family:var(--body)}
   .ru-task{padding:14px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
@@ -1134,7 +1146,8 @@ for(const {s,p} of ruExamples.flat()){
 }
 
 const ruTasks=[
-  ['cards','Fiszki',15,'Powtórz zaległe karty i poznaj nowe słowa.'],
+  ['srs','Powtórki SRS',0,'Powtórz wszystkie zaległe karty.'],
+  ['fresh','Fiszki',10,'Poznaj nowe słowa.'],
   ['build','Generator zdań',10,'Ułóż zdania i uzupełnij luki.'],
   ['forms','Odmiana',5,'Dopasuj czasownik do osoby.'],
   ['listen','Słuchanie',5,'Wybierz znaczenie usłyszanego zdania.']
@@ -1144,26 +1157,35 @@ const ruLabels={...ruModes,tiles:'Układanie zdań',forms:'Odmiana',dialogs:'Dia
 const ruNav=[
   ['start','🏠 Start',['daily']],
   ['learn','📚 Nauka',['vocab','verbs','course','numbers','alpha','phrases']],
-  ['practice','🎯 Ćwiczenia',['cards','gen','drill','dialogs']],
+  ['practice','🎯 Ćwiczenia',['cards','srs','gen','drill','dialogs']],
   ['progress','📊 Postępy',['stats']]
 ].map(([id,label,tabs])=>({id,label,tabs}));
 function sections(){return state.lang==='ru'?ruNav:SECTIONS;}
-const ruDefault=()=>({range:0,number:12,lesson:0,verb:'идти',tense:0,topic:'',mode:'tiles',focus:'',category:'',last:'',turn:0,wait:new Map()});
+const ruDefault=()=>({range:0,number:12,lesson:0,verb:'идти',tense:0,topic:'',mode:'tiles',focus:'',category:'',last:''});
 let ruUI=ruDefault();
 function ruCount(id){return dailyCur().counts?.[id]||0;}
 function ruCredit(id){
   const d=dailyCur(),goal=ruTasks.find(t=>t[0]===id)?.[2];
-  if(!goal||ruCount(id)>=goal)return;
+  if(id!=='srs'&&(!goal||ruCount(id)>=goal))return;
   d.counts??={};d.counts[id]=ruCount(id)+1;saveDaily();
 }
-function ruNext(){return ruTasks.find(([id,,goal])=>ruCount(id)<goal);}
+function ruPlan(){
+  const due=ruDue().length,fresh=ruCount('fresh');
+  const left=[...ruWords.keys()].filter(t=>!state.srs.ru[t]).length;
+  return ruTasks.map(([id,label,goal,desc])=>{
+    const n=ruCount(id);
+    if(id==='srs')goal=n+due;
+    if(id==='fresh')goal=Math.min(goal,fresh+left);
+    return [id,label,goal,desc,n];
+  });
+}
+function ruNext(plan=ruPlan()){return plan.find(task=>task[4]<task[2]);}
 function ruStart(id){
   if(!id)return openTab('daily');
   const u=ruUI;
   u.topic='';u.focus='';u.category='';
   u.mode=id==='listen'?'listen':ruCount('build')%3===2?'missing':'tiles';
-  openTab(id==='cards'?'cards':id==='forms'?'drill':'gen');
-  u.routine=id;
+  openTab(({fresh:'cards',srs:'srs',forms:'drill'})[id]||'gen',false,id);
 }
 function ruContinue(){
   const next=ruNext();
@@ -1176,17 +1198,16 @@ function ruStepBar(id){
   return '<div class="ru-step"><span>'+(n>=goal?'✓ ':'')+label+' · '+n+'/'+goal+'</span>'+ruButton('go:daily','Sesja dnia')+'</div>';
 }
 function ruDaily(){
-  const next=ruNext(),due=ruDue().length;
-  const sum=ruTasks.reduce((n,[id])=>n+ruCount(id),0);
-  return '<div class="view">'+ruHead('Na dziś · '+sum+' z 35 · ok. 20 min','Sesja dnia')+
-    '<div class="ru-plan">'+ruTasks.map((task,i)=>{
-      const [id,title,goal,desc]=task,n=ruCount(id);
-      const tip=i===0&&due?'Do powtórki na dziś · '+due:desc;
+  const plan=ruPlan(),next=ruNext(plan);
+  const sum=i=>plan.reduce((n,t)=>n+t[i],0);
+  return '<div class="view">'+ruHead('Na dziś · '+sum(4)+' z '+sum(2),'Sesja dnia')+
+    '<div class="ru-plan">'+plan.map((task,i)=>{
+      const [id,title,goal,desc,n]=task;
+      const tip=!goal?(id==='srs'?'Brak zaległych kart':'Brak nowych słów'):desc;
       return '<button class="ru-task '+(next===task?'current':'')+'" data-ru="step:'+id+'"><span class="ru-num">'+(n>=goal?'✓':i+1)+'</span>'+
-        '<span><strong>'+title+'</strong><small>'+tip+'</small></span><span class="ru-count">'+n+'/'+goal+' ›</span></button>';
+        '<span><strong>'+title+'</strong><small>'+tip+'</small></span><span class="ru-count">'+(goal?n+'/'+goal:'')+' ›</span></button>';
     }).join('')+'</div>'+
-    (next?ruButton('step:'+next[0],(sum?'Kontynuuj':'Zacznij')+' · '+next[1]+' ›',true):ruHint('✓ Sesja ukończona. Jutro czeka ten sam zestaw ćwiczeń.'))+
-    '<p class="sessline">Postęp zapisuje się po każdej odpowiedzi. Błędy wracają w fiszkach.</p></div>';
+    (next?ruButton('step:'+next[0],(sum(4)?'Kontynuuj':'Zacznij')+' · '+next[1]+' ›',true):ruHint('✓ Sesja ukończona.'))+'</div>';
 }
 function ruSkill(){
   return state.tab==='gen'?ruUI.mode:state.tab==='drill'?'forms':'dialogs';
@@ -1243,7 +1264,7 @@ function ruStats(){
   const due=ruDue().length,known=ruMastered(ruWords),streak=streakDays(),best=Math.max(streak,state.streak?.best||0);
   const topics=[...ruLibrary].map(([name,cards])=>ruBar(name,ruMastered(cards),cards.length));
   return '<div class="view ru-stats"><div class="ru-between">'+ruHead('Rosyjski','Postępy')+
-    (due?ruButton('step:cards','Powtórki na dziś · '+due+' ›'):'<small>Brak zaległych powtórek</small>')+'</div>'+
+    (due?ruButton('step:srs','Powtórki SRS · '+due+' ›'):'<small>Brak zaległych powtórek</small>')+'</div>'+
     '<div class="ru-metrics">'+ruMetric('Opanowane',known,ruWords.size,'accent',known+' / '+ruWords.size+' słów')+
     ruMetric('Skuteczność',hits,count,'ok',count?hits+' / '+count+' odp.':'Brak ocen')+
     ruMetric('Seria nauki',streak,best,'gold','Rekord '+best+' '+(best===1?'dzień':'dni'),streakText())+'</div>'+ruHeatmap()+
@@ -1380,57 +1401,98 @@ function ruDue(cards=ruScheduled()){
   return [...cards.values()].filter(c=>s[c.t]?.due<=day)
     .sort((a,b)=>s[a.t].due-s[b.t].due||s[a.t].box-s[b.t].box);
 }
-function ruPickCard(){
+function ruResetCards(extra=false){
   const u=ruUI,s=state.srs.ru;
-  if(u.day!==todayDay()){
-    u.day=todayDay();u.wait.clear();u.card=null;u.extra=false;state.fcFlip=false;
+  let cards;
+  if(state.tab==='srs')cards=ruDue();
+  else if(extra)cards=shuffle(ruDeck());
+  else{
+    const deck=ruDeck(),fresh=shuffle(deck.filter(c=>!s[c.t]));
+    if(u.routine==='fresh')cards=fresh.slice(0,10-ruCount('fresh'));
+    else cards=deck.filter(c=>state.known.ru.has(c.t)&&s[c.t]?.manual==null&&s[c.t]?.due>todayDay()).concat(fresh);
   }
-  if(u.card)return u.card;
-  const deck=ruDeck(),due=ruDue(u.category?deck:undefined);
-  const ready=due.find(c=>(u.wait.get(c.t)||0)<=u.turn);
-  const confirm=deck.filter(c=>state.known.ru.has(c.t)&&s[c.t]?.manual==null);
-  const fresh=deck.filter(c=>!s[c.t]);
-  let c=ready||pick(confirm)||pick(fresh)||due[0];
-  if(!c&&u.extra)c=pick(deck.filter(c=>c.t!==u.previous))||deck[0];
-  return u.card=c;
+  Object.assign(u,{pile:cards.map(c=>({...c,random:Math.random()<.5})),pos:0,undo:null,finished:u.routine==='fresh'&&ruCount('fresh')>=10,day:todayDay()});
+  state.fcFlip=false;
+}
+function ruReverse(c){return ruPrefs.direction==='ru'||(ruPrefs.direction==='mix'&&c.random);}
+function ruMove(delta){
+  const u=ruUI,a=u.pile;
+  if(!a?.length)return;
+  if(delta<0)u.pos=Math.max(0,u.pos-1);
+  else for(let j=1;j<=a.length;j++){
+    const next=(u.pos+j)%a.length;
+    if(!a[next].rated){u.pos=next;break;}
+  }
+  stopSeq();state.fcFlip=false;
 }
 function ruGradeCard(ok){
-  const u=ruUI,c=u.card;
-  if(!c||!state.fcFlip)return;
-  const s=state.srs.ru;
-  u.turn++;
-  if(!ok){
-    srsMiss(c.t);u.wait.set(c.t,u.turn+2);
-  }else{
-    if(!s[c.t]||s[c.t].due<=todayDay())srsHit(c.t);
-    u.wait.delete(c.t);
-  }
+  const u=ruUI,c=u.card,s=state.srs.ru,review=state.tab==='srs';
+  if(!c||c.rated||!state.fcFlip||u.finished||u.day!==todayDay())return;
+  const old=s[c.t],st=loadStore(),day=dailyCur();
+  u.undo={pile:u.pile.slice(),pos:u.pos,entry:old&&{...old},counts:{...day.counts},
+    activity:ruHistory(st)[day.date]||0,streak:state.streak};
+  if(!ok)srsMiss(c.t);
+  else if(!old||old.due<=todayDay())srsHit(c.t);
   if(ruWords.has(c.t)){
     const e=s[c.t];
     if(ok)e.manual=true;
     else if(e.manual==null)e.manual=false;
     e.practiced=Date.now();saveSrs();
   }
-  const before=ruCount('cards');
-  initStreak();ruCredit('cards');
-  u.previous=c.t;u.card=null;state.fcFlip=false;
-  if(u.routine==='cards'&&before<15&&ruCount('cards')===15)u.finished=true;
+  initStreak();
+  if(!old)ruCredit('fresh');
+  if(review&&ok)ruCredit('srs');
+  if(review&&!ok){
+    // Dwie inne karty przed ponowną próbą, o ile jeszcze są w kolejce.
+    const rest=u.pile.slice(u.pos+1).concat(u.pile.slice(0,u.pos));
+    const pending=rest.filter(x=>!x.rated);
+    pending.splice(2,0,c);
+    u.pile=rest.filter(x=>x.rated).concat(pending);
+    u.pos=u.pile.length-pending.length;state.fcFlip=false;
+  }else{
+    u.pile[u.pos]={...c,rated:true};
+    ruMove(1);
+  }
+  u.finished=u.pile.every(x=>x.rated);
+}
+function ruUndoCard(){
+  const u=ruUI,a=u.undo;
+  if(!a||u.day!==todayDay())return;
+  const t=a.pile[a.pos].t,day=dailyCur(),st=loadStore();
+  if(a.entry)state.srs.ru[t]=a.entry;else delete state.srs.ru[t];
+  day.counts=a.counts;
+  day.undoAt=Math.max(Date.now(),(day.undoAt||0)+1);
+  // Synchronizacja musi odróżnić cofnięcie oceny od starszej kopii postępów.
+  st.ruCorrections??={};st.ruCorrections[t]=day.undoAt;
+  st.ruActivity??={};st.ruActivity[day.date]=a.activity;
+  st.streak=state.streak=a.streak;st.daily=state.daily;st.srs=state.srs;saveStore(st);
+  Object.assign(u,{pile:a.pile,pos:a.pos,finished:false,undo:null});
+  state.fcFlip=true;stopSeq();
 }
 function ruCards(){
-  const u=ruUI,deck=ruDeck(),due=ruDue(u.category?deck:undefined).length;
-  const top='<div class="view">'+ruHead('Powtórki SRS · '+due+' na dziś','Fiszki')+ruStepBar('cards')+
-    ruSelect('deck','Temat',[['','Wszystkie słowa'],...ruCategories],u.category);
-  if(u.finished&&ruCount('cards')===15)return top+ruHint('✓ Fiszki na dziś zaliczone.')+ruContinue()+' '+ruButton('extra','Więcej fiszek')+'</div>';
-  const c=ruPickCard();
-  if(!c)return top+ruHint('Nie ma zaległych ani nowych kart. Dodatkowa powtórka nie przesunie terminu, jeśli pamiętasz odpowiedź.')+ruButton('extra','Ćwicz dalej')+'</div>';
-  const e=state.srs.ru[c.t],word=ruWords.has(c.t);
-  const label=!word?'Zdanie do powtórki':e?.manual?'✓ Opanowane':state.known.ru.has(c.t)&&e?.manual==null?'Do potwierdzenia':!e?'Nowe słowo':'Powtórka';
-  const buttons=state.fcFlip?ruButton('again','Nie pamiętam')+ruButton('remember',word?'Umiem to':'Pamiętam',true):ruButton('flip','Pokaż odpowiedź',true);
-  return top+'<div class="fc-stage"><div class="flashcard '+(state.fcFlip?'flip':'')+'" data-ru="flip"><div class="fc-inner">'+
-    '<div class="fc-face" aria-hidden="'+state.fcFlip+'"><span class="lbl">'+label+'</span><div><div class="big">'+esc(c.p)+'</div><div class="sub">Powiedz po rosyjsku</div></div></div>'+
-    '<div class="fc-face fc-back" aria-hidden="'+!state.fcFlip+'"><span class="lbl">rosyjski</span><div><div class="big" lang="ru">'+esc(c.t)+'</div>'+
-    (c.f?'<div class="fon">'+esc(c.f)+'</div>':ruPhonetic(c.t))+'<div class="sub">'+sayBtn(c.t)+' Posłuchaj</div></div></div></div></div></div>'+
-    '<div class="fc-ctrl">'+buttons+'</div><p class="sessline">'+(u.category?ruTotal(deck)+' · ':'')+'Po błędzie karta wróci do powtórek.</p></div>';
+  const u=ruUI,review=state.tab==='srs';
+  if(!u.pile||u.day!==todayDay())ruResetCards();
+  const c=u.card=u.finished?null:u.pile[u.pos];
+  const top='<div class="view ru-cards"><div class="ru-between">'+ruHead(review?'Do powtórki · '+ruDue().length:'Nowe słowa dziś · '+ruCount('fresh')+'/10',review?'Powtórki SRS':'Fiszki')+ruButton('go:daily','Sesja dnia')+'</div>';
+  const undo=u.undo?'<button class="ru-undo" data-ru="undo">↶ Cofnij ocenę</button>':'';
+  const topic=review?'':ruSelect('deck','Temat',[['','Wszystkie słowa'],...ruCategories],u.category);
+  if(!c){
+    const msg=review?'Brak zaległych powtórek.':u.finished?'✓ Fiszki ukończone.':'Brak nowych słów w tej talii.';
+    return top+topic+ruHint(msg)+'<div class="fc-ctrl">'+ruContinue()+(!review?ruButton('extra','Ćwicz dalej'):'')+'</div>'+undo+'</div>';
+  }
+  const e=state.srs.ru[c.t],word=ruWords.has(c.t),reverse=ruReverse(c);
+  const label=c.rated?'Oceniona':!word?'Zdanie':e?.manual?'✓ Opanowane':state.known.ru.has(c.t)&&e?.manual==null?'Do potwierdzenia':!e?'Nowe słowo':'Powtórka';
+  const days=e?.due>todayDay()?e.due-todayDay():SRS_INT[Math.min(5,(e?.box||0)+1)];
+  const yes=(word&&!e?.manual?'Umiem to':'Pamiętam')+' · '+(days===1?'jutro':'za '+days+' dni');
+  const buttons=!state.fcFlip?ruButton('flip','Pokaż odpowiedź',true):c.rated?ruButton('skip','Dalej →',true):ruButton('again','Nie pamiętam')+ruButton('remember',yes,true);
+  const pl='<div class="big">'+esc(c.p)+'</div>';
+  const ru='<div class="big" lang="ru">'+esc(c.t)+'</div>'+(c.f?'<span class="ru-phon">'+esc(c.f)+'</span>':ruPhonetic(c.t))+'<div class="sub">'+sayBtn(c.t)+'</div>';
+  const face=(back,caption,body)=>'<div class="fc-face '+(back?'fc-back':'')+'" aria-hidden="'+(state.fcFlip!==back)+'"><span class="lbl">'+caption+'</span><div>'+body+'</div></div>';
+  return top+'<div class="ru-options">'+topic+ruSelect('direction','Kierunek',[['pl','PL → RU'],['ru','RU → PL'],['mix','Losowy']],ruPrefs.direction||'pl')+'</div>'+
+    '<div class="fc-stage"><div class="flashcard '+(state.fcFlip?'flip':'')+'" data-ru="flip"><div class="fc-inner">'+
+    face(false,label,reverse?ru:pl)+face(true,reverse?'po polsku':'po rosyjsku',reverse?pl:ru)+'</div></div></div>'+
+    '<div class="ru-between ru-arrows"><button class="btn" data-ru="prev" '+(!u.pos?'disabled':'')+'>← Poprzednia</button><span class="counter">'+(u.pos+1)+' / '+u.pile.length+'</span><button class="btn" data-ru="skip">'+(c.rated?'Dalej':'Pomiń')+' →</button></div>'+
+    '<div class="fc-ctrl">'+buttons+'</div>'+undo+'</div>';
 }
 function ruGap(q,pool){
   const parts=sentence(q.s).split(' ');
@@ -1557,7 +1619,7 @@ function ruStep(){
   return ['tiles','missing','change'].includes(skill)?'build':skill;
 }
 function ruResult(q){
-  return '<div class="result '+(q.ok?'good':'bad')+'" role="status"><div class="status">'+(q.ok?'✓ Dobrze!':'Do powtórki w fiszkach')+'</div>'+
+  return '<div class="result '+(q.ok?'good':'bad')+'" role="status"><div class="status">'+(q.ok?'✓ Dobrze!':'Do powtórki w SRS')+'</div>'+
     '<div class="correct" lang="ru">'+sentence(q.s)+' '+sayBtn(sentence(q.s))+'</div>'+ruPhonetic(q.s)+'<div>'+sentence(q.p)+'</div></div>'+
     '<div class="ru-actions">'+(q.finished?ruContinue():ruButton('next','Dalej ›',true))+ruButton('help','Zobacz lekcję')+'</div>'+
     (q.verb&&!q.ok?ruTable(ruByInf.get(q.verb),q.tense,q.person):'');
@@ -1614,10 +1676,15 @@ function ruAction(action){
       ruResetQuestion();break;
     }
     case 'flip':
-      if(u.card){state.fcFlip=!state.fcFlip;if(state.fcFlip)speak(u.card.t);}
+      if(u.card){state.fcFlip=!state.fcFlip;if(state.fcFlip!==ruReverse(u.card))speak(u.card.t);}
       break;
     case 'remember':case 'again':ruGradeCard(id==='remember');break;
-    case 'extra':u.finished=false;u.extra=true;break;
+    case 'extra':u.routine=null;ruResetCards(true);break;
+    case 'prev':ruMove(-1);break;
+    case 'skip':
+      if(!u.pile.some(x=>x!==u.card&&!x.rated))return openTab('daily');
+      ruMove(1);break;
+    case 'undo':ruUndoCard();break;
     case 'go':return openTab(value);
     case 'practice':u.topic='lesson:'+u.lesson;u.mode='tiles';return openTab('gen');
     case 'table':u.tense=i;return openTab('verbs');
@@ -1673,6 +1740,10 @@ function ruBind(){
     const id=e.target.dataset.ruSelect;if(!id)return;
     const value=e.target.value;
     if(id==='deck')return ruCardsFor(value);
+    if(id==='direction'){
+      ruPrefs.direction=value;saveStore({...loadStore(),ruPrefs});
+      state.fcFlip=false;stopSeq();return render();
+    }
     if(id==='category')state.vocabCat=value;
     else ruUI[id]=id==='lesson'||(id==='tense'&&value!=='mix')?Number(value):value;
     if(!ruUI.back)ruResetQuestion();
@@ -1779,7 +1850,7 @@ function dayDiff(a,b){return Math.round((Date.parse(b+'T00:00:00')-Date.parse(a+
 function ruHistory(st){
   const activity={...st.ruActivity},day=st.daily?.ru,t=todayStr();
   if(day?.date&&day.counts){
-    const n=ruTasks.reduce((sum,[id])=>sum+(day.counts[id]||0),0);
+    const n=Object.values(day.counts).reduce((sum,x)=>sum+x,0);
     if(n)activity[day.date]=Math.max(activity[day.date]||0,n);
   }
   for(const date in activity)if(dayDiff(date,t)>=30)delete activity[date];
@@ -1816,7 +1887,7 @@ function renderTabs(){const cs=curSection();
   bar.style.display=cs.tabs.length===1?'none':'';
   bar.innerHTML=cs.tabs.map(id=>{
     const t=TABS.find(x=>x.id===id),ru=state.lang==='ru';
-    const label=ru?({course:'Zdania',drill:'Odmiana',verbs:'Czasowniki i czasy'}[id]||t.label):t.label;
+    const label=id==='srs'?'Powtórki SRS · '+ruDue().length:ru?({course:'Zdania',drill:'Odmiana',verbs:'Czasowniki i czasy'}[id]||t.label):t.label;
     return '<button data-tab="'+id+'" class="'+(state.tab===id?'active':'')+'">'+(ru?'':'<span class="ix">'+t.ix+'</span>')+label+'</button>';
   }).join('');bar.scrollLeft=sx;
   const active=bar.querySelector?.('.active');
@@ -1992,7 +2063,7 @@ function viewChina(){const modeBar='<div class="verbpick" style="margin-bottom:4
 function renderZh(){const sec=document.getElementById('sections');if(sec)sec.innerHTML='<button class="active" style="flex:1">🇨🇳 Chiny — przetrwanie</button>';const bn=document.getElementById('bottomnav');if(bn)bn.style.display='none';const tb=document.getElementById('tabs');if(tb)tb.innerHTML='';const lvl=document.getElementById('lvl');if(lvl)lvl.innerHTML='';const pr=document.getElementById('progRow');if(pr)pr.style.display='none';document.getElementById('main').innerHTML=viewChina();bind();}
 function keepScroll(y){window.scrollTo({top:y,left:0,behavior:'instant'});}
 function render(){const _sy=window.scrollY;const _m=document.getElementById('main');if(_m)_m.style.minHeight=_m.offsetHeight+'px';applyTheme();paintStreak();if(state.lang==='zh'){renderZh();keepScroll(_sy);if(_m)requestAnimationFrame(()=>{_m.style.minHeight='';});return;}const pr=document.getElementById('progRow');if(pr)pr.style.display='';renderTabs();const map={guide:viewGuide,daily:viewDaily,alpha:viewAlpha,numbers:viewNumbers,verbs:viewVerbs,phrases:viewPhrases,sentences:viewSentences,gen:viewGen,vocab:viewVocab,cards:viewCards,dialogs:viewDialogs,spell:viewSpell,review:viewReview,missing:viewMissing,stats:viewStats,race:viewRace};
-  if(state.lang==='ru')Object.assign(map,{daily:ruDaily,cards:ruCards,gen:ruExercise,drill:ruExercise,stats:ruStats,phrases:()=>ruHead('Nauka','Zwroty')+readbar('Przesłuchaj wszystkie')+tileGrid(ruPhrases.map(([s,p])=>[s,'',p])),verbs:ruVerbView,course:ruCourse,numbers:ruNumbers,vocab:ruVocabulary});
+  if(state.lang==='ru')Object.assign(map,{daily:ruDaily,cards:ruCards,srs:ruCards,gen:ruExercise,drill:ruExercise,stats:ruStats,phrases:()=>ruHead('Nauka','Zwroty')+readbar('Przesłuchaj wszystkie')+tileGrid(ruPhrases.map(([s,p])=>[s,'',p])),verbs:ruVerbView,course:ruCourse,numbers:ruNumbers,vocab:ruVocabulary});
   document.getElementById('main').innerHTML=(map[state.tab]||viewGuide)();updateProgress();paintLevel();bind();keepScroll(_sy);if(_m)requestAnimationFrame(()=>{_m.style.minHeight='';});
   if(state.tab==='missing'&&state.mw&&!state.mw.played){state.mw.played=true;speak(state.mw.item.t);}
   if(state.tab==='dialogs'&&state.dlg&&!state.dlg.done){const d=DLG[state.lang][state.dlg.di];let last=null;state.dlg.trail.forEach(e=>{if(e.ty==='m')last=e.ni;});if(last!=null)speak(d.n[last][1]);}
@@ -2046,10 +2117,10 @@ function bind(){
     else if(r.phase==='done'){const a=document.getElementById('raceAgain');if(a)a.onclick=()=>{startRace();render();};const m=document.getElementById('raceMenu');if(m)m.onclick=()=>{state.race={phase:'start',mode:r.mode};render();};}
   }
 }
-function openTab(tab,keep=false){
+function openTab(tab,keep=false,routine=null){
   if(state.lang==='ru'&&!keep){
-    ruUI.routine=null;
-    if(tab==='cards'){ruUI.card=null;ruUI.extra=false;ruUI.finished=false;state.fcFlip=false;}
+    ruUI.routine=routine;
+    if(tab==='cards'||tab==='srs'){ruUI.pile=null;ruUI.card=null;ruUI.undo=null;state.fcFlip=false;}
     if(tab==='verbs'&&ruUI.tense==='mix')ruUI.tense=0;
     if(tab==='drill'&&state.tab!=='verbs'&&state.tab!=='drill'){
       ruUI.focus='';ruUI.tense=ruPrefs.forms===3?'mix':0;

@@ -66,7 +66,7 @@ const checks=()=>{
     assert.equal(raceTimer,null);
   }
   const order=sections().find(s=>s.id==="practice").tabs;
-  assert.deepEqual(order.slice(0,2),["cards","gen"]);
+  assert.deepEqual(order.slice(0,3),["cards","srs","gen"]);
   select('bottomnav',{sec:'practice'});
   assert.equal(state.tab,'cards');
   assert.match(main.innerHTML,/fc-back.*ru-phon/);
@@ -185,24 +185,65 @@ const checks=()=>{
   assert.equal(loadStore().stats.ru.forms.n,1);
   ruAction("answer:0");assert.equal(loadStore().stats.ru.forms.n,1);
   openTab("cards");
+  assert.notEqual(ruUI.card.t,t);
+  assert.match(document.getElementById('tabs').innerHTML,/Powtórki SRS · 1/);
+  assert.equal(ruNext()[0],'srs');
+  openTab('srs');
+  ruAction('skip');assert.equal(state.tab,'daily');
+  assert.equal(ruDue().length,1);assert.equal(activity(),afterAnswer);
+  openTab('cards');
+  const original=ruUI.card,base=ruMastered(ruWords);
+  ruAction('skip');assert.notEqual(ruUI.card.t,original.t);
+  ruAction('prev');assert.equal(ruUI.card.t,original.t);
+  const direction=value=>main.onchange({target:{dataset:{ruSelect:'direction'},value}});
+  direction('ru');assert.equal(loadStore().ruPrefs.direction,'ru');
+  assert(main.innerHTML.split('fc-face fc-back')[0].includes('lang="ru">'+esc(original.t)+'</div>'));
+  direction('mix');const coin=ruReverse(ruUI.card);
+  ruAction('flip');assert.equal(ruReverse(ruUI.card),coin);
+  direction('pl');assert.equal(state.fcFlip,false);
+  assert.equal(activity(),afterAnswer);
+  ruAction('flip');ruAction('remember');
+  assert.equal(ruMastered(ruWords),base+1);assert.equal(ruCount('fresh'),1);
+  ruAction('prev');assert.equal(ruUI.card.t,original.t);
+  ruAction('flip');ruAction('remember');assert.equal(activity(),afterAnswer+1);
+  ruAction('undo');
+  assert.equal(ruUI.card.t,original.t);assert(state.fcFlip);
+  assert.equal(loadStore().srs.ru[original.t],undefined);
+  assert.equal(ruMastered(ruWords),base);assert.equal(ruCount('fresh'),0);
+  assert.equal(activity(),afterAnswer);
+  const words=[...ruWords.keys()].slice(0,2);
+  state.srs.ru[t].due=todayDay()-1; // starsza powtórka ma pierwszeństwo
+  for(const w of words)srsMiss(w);
+  openTab("srs");
   assert.equal(ruUI.card.t,t);
   assert.equal(ruUI.card.p,sentence(q.p));
-  assert.equal(ruCount('cards'),0);
-  ruAction("remember");assert.equal(ruCount('cards'),0); // bez odwrócenia karty
+  assert.match(main.innerHTML,/1 \/ 3/);
+  ruAction("remember");assert.equal(ruCount('srs'),0);
   assert.equal(activity(),afterAnswer);
-  ruAction("flip");ruAction("again");assert.equal(ruCount('cards'),1);
+  ruAction('skip');ruAction('prev');assert.equal(ruUI.card.t,t);
+  assert.equal(activity(),afterAnswer);
+  ruAction("flip");ruAction("again");assert.equal(ruCount('srs'),0);
   assert.equal(activity(),afterAnswer+1);
   for(let j=0;j<2;j++){
     assert.notEqual(ruUI.card.t,t);
     ruAction("flip");ruAction("remember");
   }
   assert.equal(ruUI.card.t,t);
-  ruAction("flip");ruAction("remember");
+  const manual=ruMastered(ruWords);
+  ruAction("flip");assert.match(main.innerHTML,/Pamiętam · jutro/);ruAction("remember");
   assert.equal(loadStore().srs.ru[t].due,todayDay()+1);
+  assert.equal(ruMastered(ruWords),manual);
   assert.equal(ruDue().length,0);
+  assert.equal(ruCount('fresh'),0);assert.equal(ruCount('srs'),3);
+  assert.match(main.innerHTML,/Brak zaległych/);assert(!ruUI.card);
+  ruAction('undo');assert.equal(ruDue().length,1);assert.equal(ruCount('srs'),2);
+  assert.equal(ruUI.card.t,t);ruAction('remember');
   for(const interval of [3,7,14,30]){
-    state.srs.ru[t].due=todayDay();openTab("cards");assert.equal(ruUI.card.t,t);
-    ruAction("flip");ruAction("remember");
+    state.srs.ru[t].due=todayDay();openTab("srs");assert.equal(ruUI.card.t,t);
+    const before={...state.srs.ru[t]};
+    ruAction('flip');assert(main.innerHTML.includes('za '+interval+' dni'));
+    ruAction('again');ruAction('undo');assert.deepEqual(loadStore().srs.ru[t],before);
+    ruAction("remember");
     assert.equal(state.srs.ru[t].due,todayDay()+interval);
   }
   const past=ruVerbQuestion(go,1,6),before=sentence(past.s);
@@ -253,11 +294,26 @@ const checks=()=>{
   // Cała sesja, łącznie z przerwą w połowie i kolejnym dniem.
   state.daily.ru=null;
   openTab('daily');
-  assert.deepEqual(ruTasks.map(t=>t[0]),['cards','build','forms','listen']);
-  assert.equal(ruNext()[0],'cards');
+  assert.deepEqual(ruTasks.map(t=>t[0]),['srs','fresh','build','forms','listen']);
+  assert.equal(ruNext()[0],'srs');
+  const initialDue=ruDue().length;assert.equal(initialDue,4); // trzy słowa i zaimportowany błąd
+  ruAction('step:srs');
+  for(let j=0;j<initialDue;j++){ruAction('flip');ruAction('remember');}
+  assert.equal(ruNext()[0],'fresh');
+  assert.equal(ruCount('fresh'),0);
+  assert.equal(ruDue().length,0);
   const beforeSession=activity();
-  ruAction("step:cards");
-  for(let j=0;j<15;j++){ruAction('flip');ruAction('remember');}
+  ruAction("step:fresh");
+  assert.equal(ruUI.pile.length,10);
+  for(let j=0;j<10;j++){
+    if(j===4){initDaily();openTab("daily");ruAction("step:fresh");assert.equal(ruUI.pile.length,6);}
+    assert(!state.srs.ru[ruUI.card.t]);
+    ruAction('flip');ruAction('remember');
+  }
+  assert.equal(ruCount('fresh'),10);
+  ruAction('undo');assert.equal(ruCount('fresh'),9);
+  assert.equal(activity(),beforeSession+9);
+  ruAction('remember');
   assert(ruUI.finished);
   assert.equal(ruNext()[0],'build');
   ruAction("step:build");
@@ -272,7 +328,11 @@ const checks=()=>{
     }else ruRecord(question,true);
     if(j<9)ruAction("next");
   }
-  for(const [id,,goal] of ruTasks.slice(2)){
+  const errors=ruDue().length;assert(errors>0);
+  assert.equal(ruNext()[0],'srs');
+  ruAction('step:srs');
+  for(let j=0;j<errors;j++){ruAction('flip');ruAction('remember');}
+  for(const [id,,goal] of ruTasks.slice(3)){
     assert.equal(ruNext()[0],id);
     ruAction('step:'+id);
     for(let n=0;n<goal;n++){
@@ -283,12 +343,12 @@ const checks=()=>{
     }
   }
   assert.equal(ruNext(),undefined);
-  assert.equal(activity(),beforeSession+35);
+  assert.equal(activity(),beforeSession+30+errors);
   openTab('stats');
   assert.match(main.innerHTML,/data-heat="4" aria-pressed="true"/);
   assert(main.innerHTML.includes('Dziś · '+activity()+' '));
   assert(main.innerHTML.includes('Spójniki</span><small>'));
-  assert.equal(ruHistory(loadStore())[date],beforeSession+35);
+  assert.equal(ruHistory(loadStore())[date],beforeSession+30+errors);
   const saved=state.stats.ru;
   state.stats.ru={read:{recent:[true,true,true,true,false]},listen:{recent:[false,false,true]},tiles:{recent:[true,true,false]}};
   const chart=ruStats();
@@ -297,13 +357,15 @@ const checks=()=>{
   assert.match(chart,/--tone:var\(--gold\);--pct:66/);
   assert.match(chart,/7 \/ 11 odp/);
   state.stats.ru=saved;
-  assert.deepEqual(loadStore().daily.ru.counts,{cards:15,build:10,forms:5,listen:5});
+  assert.deepEqual(loadStore().daily.ru.counts,{srs:initialDue+errors,fresh:10,build:10,forms:5,listen:5});
   openTab("daily");assert.match(main.innerHTML,/Sesja ukończona/);
   state.daily.ru.date="2001-01-01";
   document.visibilitychange();
-  assert.match(main.innerHTML,/0 z 35/);
-  assert.equal(ruNext()[0],"cards");assert.equal(ruCount("cards"),0);
+  assert.match(main.innerHTML,/0 z 30/);
+  assert.equal(ruNext()[0],"fresh");assert.equal(ruCount("fresh"),0);
   for(const {t} of ruScheduled().values())state.srs.ru[t]={box:5,hits:5,due:todayDay()+30,manual:false};
+  assert.equal(ruNext()[0],"build");
+  openTab("srs");assert(!ruUI.card);assert.doesNotMatch(main.innerHTML,/Ćwicz dalej/);
   openTab("cards");assert.match(main.innerHTML,/Ćwicz dalej/);
   ruAction("extra");const bonus=ruUI.card.t;
   ruAction("flip");ruAction("remember");

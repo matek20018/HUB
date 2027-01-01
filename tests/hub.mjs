@@ -50,6 +50,15 @@ const checks=async()=>{
     assert.deepEqual(mergeLango({},a),a);
   }
   {
+    const day="2026-12-30";
+    const rated={srs:{ru:{x:{hits:3,manual:true},y:{hits:1,manual:true}}},daily:{ru:{date:day,done:[],counts:{fresh:1,srs:1}}},streak:{date:day,count:1},ruActivity:{[day]:2}};
+    const undone={srs:{ru:{x:{hits:2}}},daily:{ru:{date:day,done:[],counts:{},undoAt:5}},ruCorrections:{x:4,y:5},streak:null,ruActivity:{[day]:0}};
+    for(const synced of [mergeLango(rated,undone),mergeLango(undone,rated)]){
+      assert.deepEqual(synced,undone);
+      assert.deepEqual(mergeLango(synced,rated),undone);
+    }
+  }
+  {
     const a={srs:{ru:{a:{hits:2,box:2,manual:true,practiced:4}}},ruPrefs:{forms:2}};
     const b={srs:{ru:{a:{hits:3,box:0,manual:false,practiced:5},b:{box:5},old:{due:0,archived:true}},es:{c:{box:4}}},ruPrefs:{listen:3}};
     for(const v of [mergeLango(a,b),mergeLango(b,a)]){
