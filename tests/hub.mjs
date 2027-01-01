@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
 
 const html=readFileSync("index.html","utf8");
-assert.doesNotMatch(html,/sumFilter|Filtr nawyków/);
+assert.doesNotMatch(html,/sumFilter|Filtr nawyków|dayTracks/);
 const source=html.split("<script>")[1].split("</script>")[0];
 const nodes=new Map();
 function element(){
@@ -218,7 +218,7 @@ const checks=async()=>{
   assert.equal(marksOf("y")[0].pos,27);
 
   const newYear=new Date(2027,0,1);
-  visibleDay=sel=sumRef=new Date(2026,11,31);jYear=2026;
+  visibleDay=sel=sumRef=new Date(2026,11,31);view=new Date(2026,11,1);jYear=2026;
   assert.equal(refreshDate(newYear),true);
   assert.equal(+sel,+newYear);
   assert.equal(+sumRef,+newYear);
@@ -358,8 +358,25 @@ const checks=async()=>{
   assert.equal(keyOf(view),"2024-12-01");
   assert.equal(keyOf(sel),"2024-12-30");
   assert.equal(keyOf(sumRange("week",sel)[1]),"2025-01-05");
+  // Calendar arrows open a linked monthly summary, even across the new year.
+  sumMode="week";$("#nextM").onclick();
+  assert.equal(sumMode,"month");
+  assert.equal(keyOf(view),"2025-01-01");
+  assert.equal($("#sumRange").textContent,"styczeń 2025");
+  assert.equal($("#monthTitle").textContent,$("#sumRange").textContent);
+  assert.equal(+sel,+monday);
+  $("#sumPrev").onclick();
+  assert.equal(keyOf(view),"2024-12-01");
+  assert.equal($("#sumRange").textContent,"grudzień 2024");
+  $("#sumNext").onclick();$("#prevM").onclick();
+  assert.equal(keyOf(view),"2024-12-01");
+  selectPeriod("week");$("#sumPrev").onclick();selectPeriod("month");
+  assert.equal($("#sumRange").textContent,$("#monthTitle").textContent);
   $("#todayBtn").onclick();
   assert.equal(+sel,+today());
+  assert.equal($("#nextM").disabled,true);
+  assert.equal($("#sumNext").disabled,true);
+  $("#nextM").onclick();assert.equal(+view,+sumRange("month",today())[0]);
   current="test";
   noteEl.value="Pierwszy wiersz\nDrugi wiersz";noteEl.scrollHeight=78;
   sel=monday;noteEl.input();noteEl.blur();
@@ -404,8 +421,8 @@ const checks=async()=>{
   saveHabits([counter,read]);
   assert.equal(summaryPoint(monday).ratio,0.5);
   assert.match(stackMarkup(summaryPoint(monday)),/height:50%/);
-  assert.match(dayTracks(summaryPoint(monday).parts),/--fill:100%/);
-  assert.match(dayTracks(summaryPoint(monday).parts),/--fill:0%/);
+  assert.equal(habitDots(summaryPoint(monday).parts),daySummary(monday).dots);
+  assert.equal((daySummary(monday).dots.match(/background/g)||[]).length,1);
   moveHabit("push","read");
   assert.equal(habitsAll()[0].k,"read");
   assert.equal(get("habits")[1].unit,"powt.");
@@ -425,7 +442,7 @@ const checks=async()=>{
   assert.doesNotMatch($("#sumBars").innerHTML,/względem/);
   assert.match($("#sumBars").innerHTML,/Czytanie/);
   assert.equal(($("#sumChart").innerHTML.match(/data-day=/g)||[]).length,7);
-  // Full, partial and excess progress share the same scale in the chart and calendar.
+  // Only completed goals light up a dot. The chart also shows partial progress.
   S.kv={};saveHabits(BASE_HABITS);
   const [book,mind,language]=BASE_HABITS;
   editValue(language,monday,1500,false);
@@ -438,7 +455,8 @@ const checks=async()=>{
   editValue(mind,monday,600,false);
   const partialDay=summaryPoint(monday);
   assert.equal(partialDay.ratio,2.5/3);
-  assert.match(dayTracks(partialDay.parts),/var\(--read\);--fill:50%/);
+  assert.doesNotMatch(habitDots(partialDay.parts),/--read/);
+  assert.match(habitDots(partialDay.parts),/--med.*--lang/);
   assert.match(stackMarkup(partialDay),/var\(--read\);height:16\.66/);
   assert.match(stackMarkup(partialDay),/var\(--med\);height:33\.33/);
   assert.equal((stackMarkup(partialDay).match(/<i /g)||[]).length,3);
@@ -454,8 +472,7 @@ const checks=async()=>{
   assert.ok(picked);
   assert.match(picked.className,/full/);
   assert.equal(picked.getAttribute("aria-pressed"),"true");
-  assert.match(picked.innerHTML,/dayTracks/);
-  assert.doesNotMatch(picked.innerHTML,/dots/);
+  assert.match(picked.innerHTML,/class="dots".*--read.*--med.*--lang/);
   assert.match($("#legend").innerHTML,/1\/31/);
   assert.equal($("#legend").innerHTML.includes("wpis w dzienniku"),true);
   // A day off neither consumes a shield nor breaks an individual or full-day streak.
@@ -511,6 +528,96 @@ const checks=async()=>{
   submit();
   assert.equal(habitsAll().at(-1).base,200);
   assert.equal(habitsAll().length,4);
+
+  // Switching schedules only changes the current and subsequent dates.
+  openEditor(habitsAll().at(-1));
+  $("#editSchedule").value="weekly";$("#editSchedule").onchange();
+  assert.equal($("#daysGroup").hidden,true);
+  assert.equal($("#editWeekly").disabled,false);
+  $("#editWeekly").value="8";submit();assert.equal(editor.open,true);
+  $("#editWeekly").value="3";submit();assert.equal(editor.open,false);
+  const saved=habitsAll().at(-1);
+  assert.equal(maskLabel(scheduleOn(saved,d)),"3× w tygodniu");
+  openEditor(saved);
+  assert.equal($("#editWeekly").value,"3");
+  assert.equal($("#editSchedule").value,"weekly");
+  $("#editSchedule").value="days";syncSchedule();
+  assert.equal($("#daysGroup").hidden,false);
+  assert.equal($("#editWeekly").disabled,true);
+  editor.close();
+
+  const flex=withSchedule(counter,weeklyMask(3),monday);
+  const dates=eachDay(...sumRange("week",monday));
+  const [,,,thu,fri,sat,sun]=dates;
+  const nextMonday=sumShift("week",monday,1);
+  const stats=()=>periodStats(dates.map(summaryPoint));
+  S.kv={};saveHabits([flex]);
+  assert.ok(dates.every(date=>isOn(flex,date)));
+  assert.equal(daySummary(tuesday).available.length,1);
+  assert.equal(daySummary(tuesday).hs.length,0);
+  assert.equal(daySummary(tuesday).full,false);
+  assert.deepEqual(stats(),{pct:0,days:3,done:0,best:0});
+  assert.equal(weeklyProgress(flex,thu).due,false);
+  assert.equal(weeklyProgress(flex,fri).due,true);
+  saveSentence(monday,"Moja notatka");
+  editValue(flex,monday,100,false);editValue(flex,monday,150,true);
+  assert.equal(weeklyProgress(flex,sun).done,1);
+  sumRef=monday;sumMode="week";renderSummary();
+  assert.match($("#sumBars").innerHTML,/250 powt.*width:33%/);
+  assert.equal(weeklyProgress(flex,fri).due,false);
+  assert.equal(weeklyProgress(flex,sat).due,true);
+  assert.match(habitEl(flex,monday,true).innerHTML,/1\/3<small>tydzień/);
+  editValue(flex,wed,100,false);
+  assert.equal(weeklyProgress(flex,monday).done,2);
+  assert.equal(weeklyProgress(flex,nextMonday).done,0);
+  assert.deepEqual(stats(),{pct:67,days:3,done:2,best:2});
+  editValue(flex,sat,100,false);
+  assert.deepEqual(stats(),{pct:100,days:3,done:3,best:3});
+  assert.equal(daySummary(sun).hs.length,0);
+  assert.equal(daySummary(monday).full,true);
+  assert.equal(dayData(monday).note,"Moja notatka");
+  editValue(flex,sun,100,false);
+  assert.equal(summaryPoint(sun).parts[0].extra,true);
+  assert.equal(sumTotals(dates,[flex]).push,550);
+  sumRef=monday;sumMode="week";renderSummary();
+  assert.match($("#sumBars").innerHTML,/Cel · 3 dni.*width:100%/);
+  editValue(flex,wed,0,false);
+  assert.equal(summaryPoint(sun).parts[0].extra,false);
+  assert.equal(weeklyProgress(flex,wed).done,3);
+  saveHabits([read,flex]);editValue(read,tuesday,1200,false);
+  assert.equal(daySummary(tuesday).score,"1 z 1");
+  assert.equal(summaryPoint(tuesday).full,true);
+  const timed=withSchedule(read,weeklyMask(2),wed);
+  assert.equal(scheduleOn(timed,tuesday),EVERY_DAY);
+  assert.equal(weeklyProgress(timed,wed).done,0);
+  saveHabits([timed]);editValue(timed,wed,1199,false);
+  assert.equal(weeklyProgress(timed,wed).done,0);
+  editValue(timed,wed,1,true);
+  assert.equal(weeklyProgress(timed,sun).done,1);
+  const late=withSchedule({...read,from:keyOf(sat)},weeklyMask(5),sat);
+  assert.equal(weeklyProgress(late,sat).target,2);
+  assert.equal(weeklyProgress(late,nextMonday).target,5);
+  assert.equal(weeklyProgress(withSchedule(flex,21,nextMonday),nextMonday),null);
+  assert.equal(weeklyProgress(withSchedule(flex,21,wed),monday).target,3);
+  // Every combination of completed weekdays, including overachievement.
+  for(let quota=1;quota<=7;quota++){
+    const h=withSchedule(counter,weeklyMask(quota),monday);
+    for(let bits=0;bits<128;bits++){
+      S.kv={habits:{v:[h]}};
+      const completed=dates.filter((_,i)=>bits&(1<<i));
+      for(const date of completed)S.kv["h:"+keyOf(date)]={v:{pushCount:100}};
+      const parts=dates.flatMap(date=>dayPlan(date).parts);
+      assert.equal(parts.filter(p=>!p.extra).length,quota);
+      assert.equal(parts.filter(p=>p.done).length,completed.length);
+      assert.equal(parts.filter(p=>!p.done).length,Math.max(0,quota-completed.length));
+    }
+  }
+  // Flexible days with no obligation do not cost a shield.
+  const start=sumRange("week",d)[0],prev=sumShift("week",start,-1);
+  const once=withSchedule({...counter,from:keyOf(prev)},weeklyMask(1),prev);
+  S.kv={};saveHabits([once]);editValue(once,prev,100,false);editValue(once,d,100,false);
+  assert.equal(streakInfo().cur,2);
+  assert.equal(streakInfo().shields.size,0);
 };
 await runInNewContext(source.split("/* ================= boot")[0]+"\n("+checks.toString()+")()",app);
 console.log("HUB OK");

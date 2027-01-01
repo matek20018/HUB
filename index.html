@@ -133,13 +133,12 @@ input[type=text],input[type=email],input[type=password],input[type=url]{font:inh
 .day.full{background:color-mix(in srgb,var(--ok) 10%,var(--surface))}
 .day.today{border-color:var(--fg);font-weight:700}
 .day.sel{background:color-mix(in srgb,var(--fg) 15%,var(--surface))}
-.dayTracks{display:grid;gap:2px;width:min(62%,40px);min-height:3px}
-.dayTracks i{height:3px;border-radius:2px;background:linear-gradient(to right,var(--c) var(--fill),var(--line) var(--fill))}
 .dots{display:flex;gap:3px}
 .dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
 .legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px}
 .legend span{display:inline-flex;align-items:center;gap:5px;overflow-wrap:anywhere}
 .legend i,.dayTip i{flex:none;width:12px;height:3px;border-radius:2px;background:var(--c)}
+.legend i:not(.nmark){width:7px;height:7px;border-radius:50%}
 .legend b{font:11px var(--f-mono);color:var(--fg)}
 .nmark{height:2px!important;background:var(--fg)!important;opacity:.6}
 .notes{display:flex;flex-direction:column;margin-top:14px;border-top:1px solid var(--line)}
@@ -182,8 +181,9 @@ h2 .sc{font-family:var(--f-mono);letter-spacing:0;text-transform:none;color:var(
 .wd.today{background:var(--soft)}
 .wd.future{opacity:.35;cursor:default}
 .wd:not(:disabled):hover,.day:not(:disabled):not(.sel):hover{background:var(--soft)}
-.wd .dots{max-width:100%;gap:2px;justify-content:center;flex-wrap:wrap}
-.wd .dots i{width:5px;height:5px}
+.day .dots,.wd .dots{max-width:100%;gap:2px;justify-content:center;flex-wrap:wrap}
+.day .dots{min-height:5px}
+.day .dots i,.wd .dots i{width:5px;height:5px}
 .hsub,.ytile .big{min-width:0;overflow-wrap:anywhere}
 .wd.full .wn{font-weight:700}
 .mbars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:10px}
@@ -320,6 +320,7 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
 #habitForm input,#habitForm select{border-radius:9px;border:1px solid var(--line);font:inherit;font-size:16px;background:var(--bg);color:var(--fg);padding:9px;width:100%;min-width:0}
 #habitForm label{min-width:0}
 .editPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#habitForm .editPair:has(#weeklyLabel[hidden]){grid-template-columns:1fr}
 #unitLabel:not([hidden]){grid-row:2;grid-column:1/-1}
 #habitForm fieldset{min-width:0;margin:0;padding:0;border:0}
 #habitForm legend{font-size:13px;color:var(--muted);margin-bottom:6px}
@@ -535,7 +536,13 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
       <label><span id="goalLabel">Cel (min)</span><input type="number" id="editGoal" min="1" step="1" inputmode="numeric" required></label>
     </div>
     <label>Szybkie dodawanie<input type="text" id="editSteps" placeholder="10, 20, 30" maxlength="60"></label>
-    <fieldset><legend>Dni tygodnia</legend><div id="editDays"></div></fieldset>
+    <div class="editPair">
+      <label>Harmonogram<select id="editSchedule"><option value="days">Wybrane dni</option><option value="weekly">Elastyczny</option></select></label>
+      <label id="weeklyLabel" hidden>Razy w tygodniu<select id="editWeekly" disabled>
+        <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option>
+      </select></label>
+    </div>
+    <fieldset id="daysGroup"><legend>Dni tygodnia</legend><div id="editDays"></div></fieldset>
     <fieldset id="colorGroup"><legend>Kolor</legend><div id="editColors"></div></fieldset>
     <span class="status" id="editError" role="alert" hidden></span>
     <div class="row"><button type="button" class="linkbtn" id="editDelete">Usuń</button>
@@ -548,7 +555,7 @@ textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid
 
 <script>
 "use strict";
-const APP_VERSION="1.16.1";
+const APP_VERSION="1.17.0";
 const $=s=>document.querySelector(s);
 const BASE_HABITS=[
   {k:"read",name:"Czytanie",base:20,opts:[20,30,40]},
@@ -744,6 +751,7 @@ function habitStreak(h){
   for(let i=0;i<3000;i++,d.setDate(d.getDate()-1)){
     if(h.from&&keyOf(d)<h.from)break;
     if(!isOn(h,d))continue;
+    if(weeklyTarget(scheduleOn(h,d)))break;
     if(isDone(d,h.k))run++;
     else if(+d!==t)break;
   }
@@ -755,6 +763,8 @@ function habitsAll(){const v=get("habits");return Array.isArray(v)&&v.length?v:B
 function habitsIn(start,end){return habitsAll().filter(h=>(!h.from||h.from<=end)&&(!h.to||h.to>=start))}
 // Weekday bits run from Monday (1) to Sunday (64). Legacy habits are daily.
 const EVERY_DAY=127,weekday=d=>(d.getDay()+6)%7;
+// The low seven bits keep every day available for logging. Higher bits store a weekly target.
+const weeklyMask=n=>(n<<7)|EVERY_DAY,weeklyTarget=mask=>mask>>7;
 function effective(history,day,fallback){
   if(!history)return fallback;
   let best="";
@@ -811,15 +821,42 @@ function fmtDuration(seconds){
   const m=Math.floor(seconds/60),s=seconds%60;
   return s?(m?fmtMin(m)+" ":"")+s+" s":fmtMin(m);
 }
-function allDone(d){
-  const v=dayData(d),hs=habitsOn(d);
-  return hs.length>0&&hs.every(h=>goalMet(v,h));
+// A flexible habit is available all week. Count distinct successful dates, never sessions.
+// Unused days stay optional until every remaining day is needed to reach the quota.
+function weeklyProgress(h,d){
+  const mask=scheduleOn(h,d),quota=weeklyTarget(mask);
+  if(!quota)return null;
+  const [start,end]=sumRange("week",d);
+  let done=0,before=0,first=0;
+  for(const date=new Date(start);date<=end;date.setDate(date.getDate()+1)){
+    if(!isOn(h,date)||scheduleOn(h,date)!==mask){
+      if(date<d){done=before=0;first=weekday(date)+1;continue}
+      break;
+    }
+    if(goalMet(dayData(date),h.goals?{...h,base:goalOn(h,date)}:h)){
+      done++;
+      if(date<d)before++;
+    }
+  }
+  // A later schedule edit must not change the target shown for earlier dates.
+  const target=Math.min(quota,7-first);
+  return {done,target,due:target-before>=7-weekday(d),extra:before>=target};
+}
+function dayPlan(d){
+  const v=dayData(d),available=habitsOn(d),parts=[];
+  for(const h of available){
+    const done=goalMet(v,h),week=weeklyProgress(h,d);
+    if(!week||done||week.due)parts.push({h,done,flexible:!!week,extra:!!week?.extra});
+  }
+  return {available,parts,full:parts.length>0&&parts.every(x=>x.done)};
+}
+function habitDots(parts){
+  return parts.map(({h,done})=>'<i'+(done?' style="background:'+hcol(h)+'"':'')+'></i>').join("");
 }
 function daySummary(d){
-  const v=dayData(d),hs=habitsOn(d),done=hs.filter(h=>goalMet(v,h));
-  const dots=hs.map(h=>'<i'+(done.includes(h)?' style="background:'+hcol(h)+'"':'')+'></i>').join("");
-  const score=hs.length?done.length+" z "+hs.length:"Dzień wolny";
-  return {hs,dots,score,full:hs.length>0&&done.length===hs.length,
+  const {available,parts,full}=dayPlan(d),hs=parts.map(x=>x.h);
+  const score=hs.length?parts.filter(x=>x.done).length+" z "+hs.length:"Dzień wolny";
+  return {available,hs,dots:habitDots(parts),score,full,
     label:d.getDate()+" "+MONTHS_GEN[d.getMonth()]+": "+score};
 }
 function weekKey(d){const m=new Date(d);m.setDate(d.getDate()-(d.getDay()+6)%7);return keyOf(m)}
@@ -830,8 +867,9 @@ function streakInfo(){
   const ks=Object.keys(S.kv).filter(k=>k.startsWith("h:")).sort();if(!ks.length)return res;
   const t=today(),tk=keyOf(t),d=new Date(ks[0].slice(2)+"T00:00:00");let run=0,pend=null,usedWeek=null;
   while(d<=t){const k=keyOf(d);
-    if(allDone(d)){run++;pend=null;if(run>res.best)res.best=run}
-    else if(k===tk||!habitsOn(d).length){}
+    const plan=dayPlan(d);
+    if(plan.full){run++;pend=null;if(run>res.best)res.best=run}
+    else if(k===tk||!plan.parts.length){}
     else if(run>0&&!pend&&usedWeek!==weekKey(d)){pend=k;usedWeek=weekKey(d);res.shields.add(k)}
     else{if(pend)res.shields.delete(pend);run=0;pend=null;usedWeek=null}
     d.setDate(d.getDate()+1)}
@@ -871,11 +909,13 @@ function editValue(h,d,value,add){
   });
 }
 function habitEl(h,d,withExtra){
-  const dd=dayData(d),st=goalMet(dd,h),sk=habitStreak(h),scale=entryScale(h);
+  const dd=dayData(d),st=goalMet(dd,h),week=weeklyProgress(h,d),scale=entryScale(h);
+  const sk=week?0:habitStreak(h);
+  const stat=week?week.done+"/"+week.target+"<small>tydzień</small>":sk+" "+plDays(sk)+"<small>seria</small>";
   const el=document.createElement("div");
   el.className="habit"+(st?" done":"");el.dataset.k=h.k;el.style.setProperty("--c",hcol(h));
   el.innerHTML='<button class="check" aria-label="'+esc(h.name)+(st?': wyzeruj wynik':': zalicz cel')+'" aria-pressed="'+st+'">'+checkSvg+'</button>'+
-    '<div class="hname">'+esc(h.name)+'</div><div class="streak">'+sk+' '+plDays(sk)+'<small>seria</small></div><div class="hsub"></div><div class="hextra"></div>';
+    '<div class="hname">'+esc(h.name)+'</div><div class="streak">'+stat+'</div><div class="hsub"></div><div class="hextra"></div>';
   el.querySelector(".hsub").textContent=habitSub(h,dd);
   el.querySelector(".check").onclick=()=>editValue(h,d,st?0:h.base*scale,false);
   if(!isCount(h)&&+d===+today())attachWatch(el,h);
@@ -1058,13 +1098,10 @@ function openDay(d){
   go("habits");
 }
 $("#todayBtn").onclick=()=>openDay(today());
-function dayTracks(parts){
-  return '<span class="dayTracks" aria-hidden="true">'+parts.map(({h,ratio})=>
-    '<i style="--c:'+hcol(h)+';--fill:'+ratio*100+'%"></i>').join("")+'</span>';
-}
 function renderMonth(){
   $("#monthTitle").textContent=MONTHS[view.getMonth()]+" "+view.getFullYear();
   const g=$("#grid"),t=today(),si=streakInfo();
+  $("#nextM").disabled=sumShift("month",view,1)>t;
   const dates=eachDay(...sumRange("month",view)),counts=new Map();
   g.innerHTML=DOW.map(x=>'<div class="dow">'+x+'</div>').join("");
   for(const date of dates){
@@ -1073,14 +1110,15 @@ function renderMonth(){
     if(date.getDate()===1)b.style.gridColumnStart=weekday(date)+1;
     const flags={future:fut,today:+date===+t,sel:+date===+sel,full:point.full&&!fut,shield,hasnote:note};
     b.className=["day",...Object.keys(flags).filter(k=>flags[k])].join(" ");
-    b.innerHTML=date.getDate()+dayTracks(fut?[]:point.parts);
+    b.innerHTML=date.getDate()+'<span class="dots" aria-hidden="true">'+(fut?"":habitDots(point.parts))+'</span>';
     const label=pointLabel(point,fut)+(shield?", ochrona serii":"")+(note?", wpis w dzienniku":"");
     b.setAttribute("aria-label",label);b.title=label;
     if(flags.today)b.setAttribute("aria-current","date");
     b.setAttribute("aria-pressed",String(flags.sel));
     if(fut)b.disabled=true;else{
       b.onclick=()=>openDay(date);
-      for(const {h,done} of point.parts){
+      for(const {h,done,extra} of point.parts){
+        if(extra)continue;
         if(!counts.has(h.k))counts.set(h.k,{done:0,total:0});
         const count=counts.get(h.k);count.total++;if(done)count.done++;
       }
@@ -1093,8 +1131,15 @@ function renderMonth(){
     return '<span><i style="--c:'+hcol(h)+'"></i>'+esc(h.name)+count+'</span>';
   }).join("")+'<span><i class="nmark"></i>wpis w dzienniku</span>';
 }
-$("#prevM").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);renderMonth()};
-$("#nextM").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);renderMonth()};
+function moveMonth(step){
+  const next=sumShift("month",view,step);
+  if(next>today())return;
+  view=next;
+  renderMonth();
+  selectPeriod("month");
+}
+$("#prevM").onclick=()=>moveMonth(-1);
+$("#nextM").onclick=()=>moveMonth(1);
 /* Period comparison and day-by-day progress */
 let sumMode="week",sumRef=today();
 try{const stored=localStorage.getItem("hub_sum");if(["month","year"].includes(stored))sumMode=stored}catch(e){}
@@ -1114,15 +1159,14 @@ function comparisonDays(past,previous,ongoing){
 }
 // Each scheduled habit has equal weight. Extra activity cannot fill another habit's segment.
 function summaryPoint(d){
-  const v=dayData(d);
-  const parts=habitsOn(d).map(h=>{
-    const done=goalMet(v,h),amount=amountOf(v,h);
-    const ratio=done?1:Math.min(1,amount/h.base);
-    const value=isCount(h)?formatAmount(h,amount):fmtDuration(Math.round(amount*60));
-    return {h,done,ratio,value};
-  });
+  const v=dayData(d),{parts,full}=dayPlan(d);
+  for(const part of parts){
+    const {h,done}=part,amount=amountOf(v,h);
+    part.ratio=done?1:Math.min(1,amount/h.base);
+    part.value=isCount(h)?formatAmount(h,amount):fmtDuration(Math.round(amount*60));
+  }
   const planned=parts.length,ratio=planned?parts.reduce((n,x)=>n+x.ratio,0)/planned:0;
-  return {d,parts,planned,ratio,full:planned>0&&parts.every(x=>x.done)};
+  return {d,parts,planned,ratio,full};
 }
 function pointTitle(p,future){
   const value=future?"Przyszły dzień":!p.planned?"Dzień wolny":Math.round(p.ratio*100)+"%";
@@ -1136,7 +1180,8 @@ function periodStats(points){
   let done=0,days=0,run=0,best=0,earned=0,planned=0;
   for(const p of points){
     if(!p.planned)continue;
-    days++;planned+=p.planned;earned+=p.ratio*p.planned;
+    days++;
+    for(const part of p.parts)if(!part.extra){planned++;earned+=part.ratio}
     if(p.full){done++;best=Math.max(best,++run)}else run=0;
   }
   return {pct:planned?Math.round(100*earned/planned):null,done,days,best};
@@ -1207,23 +1252,44 @@ function renderSummary(){
   const hs=habitsIn(keyOf(s),keyOf(e));
   const [left,right]=comparisonDays(past,pdays,t<=e);
   const tc=sumTotals(past,hs),cmp=left===past?tc:sumTotals(left,hs),tp=sumTotals(right,hs);
+  const points=days.map(summaryPoint),stats=periodStats(points.slice(0,past.length)),goals=new Map();
+  for(const p of points)for(const {h,extra,flexible,done} of p.parts){
+    if(extra)continue;
+    const g=goals.get(h.k)||{amount:0,days:0,done:0,flexible:false};
+    g.amount+=h.base;g.days++;if(done)g.done++;
+    g.flexible||=flexible;
+    goals.set(h.k,g);
+  }
   document.querySelectorAll("[data-sum]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.sum===sumMode)));
   $("#sumNext").disabled=e>=t;
   $("#sumRange").textContent=sumMode==="year"?s.getFullYear():sumMode==="month"?MONTHS[s.getMonth()]+" "+s.getFullYear():
     s.getDate()+" "+MONTHS_GEN[s.getMonth()]+" – "+e.getDate()+" "+MONTHS_GEN[e.getMonth()]+" "+e.getFullYear();
   $("#sumBars").innerHTML=hs.map(h=>{
-    const total=tc[h.k],goal=days.reduce((n,d)=>n+(isOn(h,d)?goalOn(h,d):0),0);
-    return '<div class="mb" style="--c:'+hcol(h)+'" title="Cel · '+esc(formatAmount(h,goal))+'"><span class="ml">'+esc(h.name)+'<b>'+esc(formatAmount(h,total))+'</b></span>'+
-      '<span class="bar"><span style="width:'+(goal?Math.min(100,Math.round(total/goal*100)):0)+'%"></span></span>'+deltaLabel(h,cmp[h.k]-tp[h.k])+'</div>';
+    const total=tc[h.k],g=goals.get(h.k);
+    const goal=g?.flexible?g.days+" "+plDays(g.days):formatAmount(h,g?.amount||0);
+    const progress=g?.flexible?g.done/g.days:g?.amount?total/g.amount:0;
+    return '<div class="mb" style="--c:'+hcol(h)+'" title="Cel · '+esc(goal)+'"><span class="ml">'+esc(h.name)+'<b>'+esc(formatAmount(h,total))+'</b></span>'+
+      '<span class="bar"><span style="width:'+Math.min(100,Math.round(progress*100))+'%"></span></span>'+deltaLabel(h,cmp[h.k]-tp[h.k])+'</div>';
   }).join("");
-  const points=days.map(summaryPoint),stats=periodStats(points.slice(0,past.length));
   renderChart(points,t);
   const values=[["Realizacja",stats.pct===null?"–":stats.pct+"%"],["Pełne dni",stats.days?stats.done+"/"+stats.days:"–"],["Najlepsza seria",stats.best+" "+plDays(stats.best)]];
   $("#sumFull").innerHTML=values.map(([name,value])=>'<span><b>'+value+'</b>'+name+'</span>').join("");
 }
-document.querySelectorAll("[data-sum]").forEach(b=>b.onclick=()=>{sumMode=b.dataset.sum;try{localStorage.setItem("hub_sum",sumMode)}catch(e){}renderSummary()});
-$("#sumPrev").onclick=()=>{sumRef=sumShift(sumMode,sumRef,-1);renderSummary()};
-$("#sumNext").onclick=()=>{sumRef=sumShift(sumMode,sumRef,1);if(sumRef>today())sumRef=today();renderSummary()};
+function selectPeriod(mode){
+  sumMode=mode;
+  if(mode==="month")sumRef=+sumRange("month",sel)[0]===+view?new Date(sel):new Date(view);
+  try{localStorage.setItem("hub_sum",mode)}catch(e){}
+  renderSummary();
+}
+function movePeriod(step){
+  if(sumMode==="month")return moveMonth(step);
+  sumRef=sumShift(sumMode,sumRef,step);
+  if(sumRef>today())sumRef=today();
+  renderSummary();
+}
+document.querySelectorAll("[data-sum]").forEach(b=>b.onclick=()=>selectPeriod(b.dataset.sum));
+$("#sumPrev").onclick=()=>movePeriod(-1);
+$("#sumNext").onclick=()=>movePeriod(1);
 let setT;["sBook","sLang"].forEach(id=>$("#"+id).addEventListener("input",()=>{clearTimeout(setT);setT=setTimeout(()=>{put("settings",{book:$("#sBook").value.trim(),lang:$("#sLang").value.trim()});renderHabits()},600)}));
 
 /* auto-ticks: the habit's base goal, counted in minutes of real time */
@@ -1663,7 +1729,7 @@ function renderStart(){
   const t=today(),dd=dayData(t),h=new Date().getHours();
   $("#hello").textContent=h<5?"Dobranoc":h<12?"Dzień dobry":h<18?"Cześć":"Dobry wieczór";
   $("#sDate").textContent=dateLabel(t);
-  const {hs:hsT,score,dots,full}=daySummary(t);
+  const {available,hs:hsT,score,dots,full}=daySummary(t);
   $("#sScore").textContent=hsT.length?score+" zrobione":score;
   const left=hsT.filter(h=>!goalMet(dd,h)),counts=left.filter(isCount);
   const seconds=left.filter(h=>!isCount(h)).reduce((s,h)=>s+Math.max(0,h.base*60-totalSeconds(dd,h)),0);
@@ -1678,8 +1744,8 @@ function renderStart(){
   $("#sBest").textContent=best>sn?"rekord: "+best:(sn>1?"to Twój rekord":"");
   const shEl=$("#sShield"),shTxt=si.weekUsed?"Ochrona serii wykorzystana w tym tygodniu":"Ochrona serii dostępna w tym tygodniu";
   shEl.textContent=si.weekUsed||sn>0?"🛡":"";shEl.classList.toggle("used",!!si.weekUsed);shEl.title=shTxt;shEl.setAttribute("aria-label",shTxt);
-  const box=$("#sHabits");box.innerHTML="";hsT.forEach(x=>box.appendChild(habitEl(x,t,false)));
-  pendingWatch(box,hsT);
+  const box=$("#sHabits");box.innerHTML="";available.forEach(x=>box.appendChild(habitEl(x,t,false)));
+  pendingWatch(box,available);
   showNote(sNoteEl,dd);
   const bk=get("backup"),age=bk&&bk.at?Math.floor((Date.now()-bk.at)/86400000):null;
   $("#sBackup").hidden=age!==null&&age<30;
@@ -1755,6 +1821,7 @@ function activeHabits(){
   return habitsAll().filter(h=>!h.to||h.to>=day);
 }
 function maskLabel(mask){
+  if(weeklyTarget(mask))return weeklyTarget(mask)+"× w tygodniu";
   return mask===EVERY_DAY?"Codziennie":DOW.filter((_,i)=>mask&(1<<i)).join(", ");
 }
 function syncType(){
@@ -1764,6 +1831,12 @@ function syncType(){
   $("#editGoal").max=count?999999999:1440;
 }
 $("#editType").onchange=syncType;
+function syncSchedule(){
+  const flexible=$("#editSchedule").value==="weekly";
+  $("#weeklyLabel").hidden=$("#editWeekly").disabled=!flexible;
+  $("#daysGroup").hidden=flexible;
+}
+$("#editSchedule").onchange=syncSchedule;
 function openEditor(h){
   editing=h||null;
   $("#editorTitle").textContent=h?"Edytuj nawyk":"Nowy nawyk";
@@ -1777,6 +1850,9 @@ function openEditor(h){
   $("#editSteps").value=h?h.opts.join(", "):"";
   syncType();
   const mask=h?scheduleOn(h,today()):EVERY_DAY,days=$("#editDays");
+  $("#editSchedule").value=weeklyTarget(mask)?"weekly":"days";
+  $("#editWeekly").value=String(weeklyTarget(mask)||3);
+  syncSchedule();
   days.innerHTML=DOW.map((name,i)=>'<button class="chip" type="button" aria-pressed="'+!!(mask&(1<<i))+'">'+name+'</button>').join("");
   for(const b of days.children)b.onclick=()=>b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));
   $("#colorGroup").hidden=!!(h&&BUILTIN_COL[h.k]);
@@ -1804,7 +1880,9 @@ form.onsubmit=e=>{
   e.preventDefault();
   const name=$("#editName").value.trim(),base=$("#editGoal").valueAsNumber;
   const kind=$("#editType").value,unit=$("#editUnit").value.trim(),count=kind==="count";
-  const mask=[...$("#editDays").children].reduce((m,b,i)=>b.getAttribute("aria-pressed")==="true"?m|(1<<i):m,0);
+  const flexible=$("#editSchedule").value==="weekly",quota=Number($("#editWeekly").value);
+  if(flexible&&(!Number.isInteger(quota)||quota<1||quota>7))return editorError("Wybierz od 1 do 7 dni");
+  const mask=flexible?weeklyMask(quota):[...$("#editDays").children].reduce((m,b,i)=>b.getAttribute("aria-pressed")==="true"?m|(1<<i):m,0);
   const c=[...$("#editColors").children].findIndex(b=>b.getAttribute("aria-pressed")==="true");
   const max=count?999999999:1440,opts=parseOpts($("#editSteps").value,base,max);
   if(!name||count&&!unit)return editorError("Uzupełnij nazwę i jednostkę");
@@ -2080,8 +2158,7 @@ function renderJournal(){
       const h=document.createElement("h2");h.textContent=MONTHS[e.date.getMonth()]+" "+e.date.getFullYear();sec.appendChild(h);box.appendChild(sec)}
     const b=document.createElement("button");b.className="jentry";
     b.innerHTML='<span class="jd"><b>'+e.date.getDate()+'</b>'+DOW[(e.date.getDay()+6)%7]+'</span><span class="jt">'+highlight(String(e.v.note),q)+'</span><span class="dots">'+daySummary(e.date).dots+'</span>';
-    b.onclick=()=>{if(e.key===keyOf(today())){go("start");return}
-      sel=new Date(e.date);view=new Date(sel.getFullYear(),sel.getMonth(),1);go("habits")};
+    b.onclick=()=>e.key===keyOf(today())?go("start"):openDay(e.date);
     sec.appendChild(b);
   });
 }
@@ -2294,9 +2371,10 @@ function refreshDate(now=today()){
   flushNote();
   if(+sel===+visibleDay){
     sel=now;
-    view=new Date(now.getFullYear(),now.getMonth(),1);
+    if(+view===+sumRange("month",visibleDay)[0])view=sumRange("month",now)[0];
   }
   if(+sumRef===+visibleDay)sumRef=now;
+  if(sumMode==="month"&&+sumRange("month",sumRef)[0]!==+view)sumRef=new Date(view);
   if(jYear===visibleDay.getFullYear())jYear=now.getFullYear();
   visibleDay=now;
   return true;
