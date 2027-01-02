@@ -1330,6 +1330,7 @@ function mergeLango(a,b){ // b is the newer one: it wins on everything that can'
     keysOf(A,B).forEach(w=>{const x=A[w],y=B[w];if(!x){r[w]=y;return}if(!y){r[w]=x;return}
       const nx=(x.hits||0)+(x.misses||0),ny=(y.hits||0)+(y.misses||0);r[w]=ny>nx?y:nx>ny?x:((y.due||0)>=(x.due||0)?y:x);
       if(l==="ru"&&(x.manual!=null||y.manual!=null))r[w]={...r[w],manual:!!(x.manual||y.manual),practiced:Math.max(x.practiced||0,y.practiced||0)};
+      if(l==="ru"&&(x.archived||y.archived))r[w]={...r[w],archived:true};
     });o.srs[l]=r})}
   if(a.stats||b.stats){o.stats={};keysOf(a.stats,b.stats).forEach(l=>{const A=(a.stats||{})[l]||{},B=(b.stats||{})[l]||{},r={};
     keysOf(A,B).forEach(m=>{const x=A[m],y=B[m];r[m]=!x?y:!y?x:(((y.n||0)>=(x.n||0))?y:x)});o.stats[l]=r})}
@@ -1343,6 +1344,10 @@ function mergeLango(a,b){ // b is the newer one: it wins on everything that can'
       day.counts={};
       for(const task of keysOf(x.counts,y.counts))
         day.counts[task]=Math.max(x.counts?.[task]||0,y.counts?.[task]||0);
+    }
+    if(l==="ru"&&(x.freshTopics||y.freshTopics)){
+      const A=x.freshTopics||[],B=y.freshTopics||[];
+      day.freshTopics=A.length>B.length?A:B;
     }
     o.daily[l]=day;
   })}
@@ -1398,7 +1403,7 @@ setInterval(()=>{if(langoLoaded)checkLango()},3000);
 $("#langoBanner").onclick=reloadLango;
 function langoSummary(){
   const v=get("lango");if(!v)return null;const td=Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);let due=0,mastered=0;
-  ["ru","es","en"].forEach(l=>{const s=v.srs&&v.srs[l];if(s)Object.values(s).forEach(e=>{if(!e||e.archived)return;if(e.due<=td)due++;if(l==="ru"?e.manual:l==="es"&&e.box>=4)mastered++})});
+  ["ru","es","en"].forEach(l=>{const s=v.srs&&v.srs[l];if(s)Object.values(s).forEach(e=>{if(!e||e.archived||(l==="ru"&&e.source&&!e.manual))return;if(e.due<=td)due++;if(l==="ru"?e.manual:l==="es"&&e.box>=4)mastered++})});
   let st=0;if(v.streak&&v.streak.date){const y=today();y.setDate(y.getDate()-1);if(v.streak.date===keyOf(today())||v.streak.date===keyOf(y))st=v.streak.count||0}
   return{due,mastered,streak:st};
 }

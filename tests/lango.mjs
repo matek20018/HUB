@@ -135,7 +135,6 @@ const checks=()=>{
     for(const tense of [0,1,2]){
       const html=ruTable(v,tense);
       for(const q of ruVerbPool(tense,[v])){
-        assert.equal(ruFromKey(q.key).s,q.s);
         assert.doesNotMatch(q.s+q.p,/undefined|_|NaN/);
         assert.match(q.s,/^[а-яё -]+$/i);
         assert(html.replace(/<[^>]*>/g,"").includes(q.ru));
@@ -144,13 +143,11 @@ const checks=()=>{
   }
   const contexts=ruVerbPool(0,[go],true);
   assert(contexts.length>7);
-  for(const q of contexts)assert.equal(ruFromKey(q.key).s,q.s);
   const sample=ruVerbQuestion(go,0,1);
   sample.words=sample.s.split(" ");
   assert(ruValid(sample,["домой","ты","идёшь"]));
   assert(!ruValid(sample,["ты","иду","домой"]));
   for(const [k,qs] of ruExamples.entries()){
-    for(const q of qs)assert.equal(ruFromKey(q.key).p,q.p);
     ruUI.lesson=k;openTab('course');
     assert(main.innerHTML.includes(ruLessons[k][1]));
     ruAction('practice');
@@ -167,7 +164,6 @@ const checks=()=>{
         ruUI.topic=topic;ruAction('next');
         const q=ruUI.q;
         assert.equal(q.mode,m);
-        assert.equal(ruSource(q.key).s,q.s);
         if(q.opts){
           assert(q.opts.includes(q.answer));
           assert.equal(new Set(q.opts).size,q.opts.length);
@@ -204,9 +200,10 @@ const checks=()=>{
   assert(q.opts.includes("ёшь")&&q.opts.includes("у"));
   ruAction("answer:"+q.opts.findIndex(w=>w!==q.answer));
   const afterAnswer=activity();
-  const wrong=q.key;
-  const t=sentence(q.s);
-  assert.equal(state.srs.ru[t].source,wrong);
+  assert.equal(state.srs.ru[sentence(q.s)],undefined);
+  assert.equal(ruDue().length,0);
+  const t=[...ruWords.keys()][2];
+  srsMiss(t); // tylko karta słownictwa może utworzyć powtórkę
   assert.equal(loadStore().stats.ru.forms.n,1);
   ruAction("answer:0");assert.equal(loadStore().stats.ru.forms.n,1);
   openTab("cards");
@@ -241,7 +238,7 @@ const checks=()=>{
   for(const w of words)srsMiss(w);
   openTab("srs");
   assert.equal(ruUI.card.t,t);
-  assert.equal(ruUI.card.p,sentence(q.p));
+  assert.equal(ruUI.card.p,ruWords.get(t).p);
   assert.match(main.innerHTML,/1 \/ 3/);
   ruAction("remember");assert.equal(ruCount('srs'),0);
   assert.equal(activity(),afterAnswer);
@@ -255,9 +252,9 @@ const checks=()=>{
   }
   assert.equal(ruUI.card.t,t);
   const manual=ruMastered(ruWords);
-  ruAction("flip");assert.match(main.innerHTML,/Pamiętam · jutro/);ruAction("remember");
+  ruAction("flip");assert.match(main.innerHTML,/Umiem to · jutro/);ruAction("remember");
   assert.equal(loadStore().srs.ru[t].due,todayDay()+1);
-  assert.equal(ruMastered(ruWords),manual);
+  assert.equal(ruMastered(ruWords),manual+1);
   assert.equal(ruDue().length,0);
   assert.equal(ruCount('fresh'),0);assert.equal(ruCount('srs'),3);
   assert.match(main.innerHTML,/Brak zaległych/);assert(!ruUI.card);
@@ -273,12 +270,10 @@ const checks=()=>{
   }
   const past=ruVerbQuestion(go,1,6),before=sentence(past.s);
   state.stats.ru['weak.'+past.key]={n:2,ok:0,left:2};
-  ruMigrateErrors();assert(ruDue().some(c=>c.t===before));
-  srsHit(before);ruMigrateErrors();assert.equal(ruDue().length,0);
-  assert.equal(ruSource("verb.идти.1.9"),undefined);
-  assert.equal(ruSource("verb.идти.1.2.987"),undefined);
-  assert.equal(ruSource("lesson.999.999"),undefined);
-  for(const x of ruExamples.flat())assert.equal(ruSource(x.key).s,x.s);
+  ruMigrateErrors();assert.equal(state.srs.ru[before],undefined);
+  state.srs.ru[before]={source:past.key,box:0,hits:0,misses:2,due:todayDay()};
+  ruMigrateErrors();assert.equal(state.srs.ru[before].archived,true);
+  assert.equal(ruDue().length,0);
   openTab("gen");ruAction('mode:tiles');
   q=ruUI.q;
   for(const w of q.words)ruAction('tile:'+q.bank.findIndex((x,i)=>x===w&&!q.chosen.includes(i)));
@@ -304,7 +299,6 @@ const checks=()=>{
         const r=rows[i],choices=r[0]==='y'?r[1]:[r.slice(1)];
         if(r[0]==='y'){
           assert(choices.some(x=>x[3]==='x'));
-          assert(ruSource('dialog.'+id+'.'+i));
         }
         for(const [s,f,p,next] of choices){
           assert(s&&f&&p);
@@ -319,9 +313,9 @@ const checks=()=>{
     assert.notEqual(state.dlg.di,prev);assert(options.includes(state.dlg.di));
   }
   const dialog=state.dlg,opts=DLG.ru[dialog.di].n[dialog.node][1];
-  const key='dialog.'+dialog.di+'.'+dialog.node;
+  const beforeDialog=JSON.stringify(state.srs.ru);
   assert(!dlgChoose(opts.findIndex(o=>o[3]==='x')));
-  assert(ruDue().some(c=>state.srs.ru[c.t].source===key));
+  assert.equal(JSON.stringify(state.srs.ru),beforeDialog);
   assert(dlgChoose(opts.findIndex(o=>o[3]!=='x')));
   assert.deepEqual(state.stats.ru.dialogs.recent,[false]);
   state.srs.ru={'брат':{box:4,hits:4,due:todayDay()}};state.known.ru.clear();
@@ -355,7 +349,7 @@ const checks=()=>{
   openTab('daily');
   assert.deepEqual(ruTasks.map(t=>t[0]),['srs','fresh','build','forms','listen']);
   assert.equal(ruNext()[0],'srs');
-  const initialDue=ruDue().length;assert.equal(initialDue,4); // trzy słowa i zaimportowany błąd
+  const initialDue=ruDue().length;assert.equal(initialDue,3); // tylko trzy fiszki
   ruAction('step:srs');
   for(let j=0;j<initialDue;j++){ruAction('flip');ruAction('remember');}
   assert.equal(ruNext()[0],'fresh');
@@ -364,8 +358,14 @@ const checks=()=>{
   const beforeSession=activity();
   ruAction("step:fresh");
   assert.equal(ruUI.pile.length,10);
+  const topic=state.daily.ru.freshTopics[0];
+  assert.equal(state.daily.ru.freshTopics.length,1);
+  assert(main.innerHTML.includes('Temat dnia'));
+  assert(ruUI.pile.every(c=>ruLibrary.get(topic).some(w=>w.t===c.t)));
   for(let j=0;j<10;j++){
     if(j===4){initDaily();openTab("daily");ruAction("step:fresh");assert.equal(ruUI.pile.length,6);}
+    assert.equal(state.daily.ru.freshTopics[0],topic);
+    assert(ruLibrary.get(topic).some(w=>w.t===ruUI.card.t));
     assert(!state.srs.ru[ruUI.card.t]);
     ruAction('flip');ruAction('remember');
   }
@@ -383,14 +383,12 @@ const checks=()=>{
     if(question.mode==='missing'){
       assert.match(question.gap,/___/);
       ruAction('answer:'+question.opts.findIndex(x=>x!==question.answer));
-      assert(ruDue().some(c=>c.t===sentence(question.s)));
+      assert(!ruDue().some(c=>c.t===sentence(question.s)));
     }else ruRecord(question,true);
     if(j<9)ruAction("next");
   }
-  const errors=ruDue().length;assert(errors>0);
-  assert.equal(ruNext()[0],'srs');
-  ruAction('step:srs');
-  for(let j=0;j<errors;j++){ruAction('flip');ruAction('remember');}
+  const errors=ruDue().length;assert.equal(errors,0);
+  assert.equal(ruNext()[0],'forms');
   for(const [id,,goal] of ruTasks.slice(3)){
     assert.equal(ruNext()[0],id);
     ruAction('step:'+id);
@@ -422,7 +420,20 @@ const checks=()=>{
   document.visibilitychange();
   assert.match(main.innerHTML,/0 z 30/);
   assert.equal(ruNext()[0],"fresh");assert.equal(ruCount("fresh"),0);
-  for(const {t} of ruScheduled().values())state.srs.ru[t]={box:5,hits:5,due:todayDay()+30,manual:false};
+  assert.equal(state.daily.ru.freshTopics,undefined);
+  // Jeżeli w zapamiętanym temacie zostały dwie karty, reszta pochodzi z kolejnego.
+  const depleted=[...ruLibrary.keys()].find(t=>ruLibrary.get(t).filter(c=>!state.srs.ru[c.t]).length>2);
+  const remaining=ruLibrary.get(depleted).filter(c=>!state.srs.ru[c.t]);
+  assert(remaining.length>2);
+  for(const c of remaining.slice(2))state.srs.ru[c.t]={box:5,due:todayDay()+30};
+  state.daily.ru.freshTopics=[depleted];saveDaily();
+  ruUI.category='Spójniki';ruStart('fresh');
+  assert.equal(ruUI.pile.length,10);
+  assert(ruUI.pile.slice(0,2).every(c=>c.dailyTopic===depleted));
+  assert.equal(state.daily.ru.freshTopics.length,2);
+  assert(ruUI.pile.slice(2).every(c=>c.dailyTopic===state.daily.ru.freshTopics[1]));
+  assert.equal(new Set(ruUI.pile.map(c=>c.t)).size,10);
+  for(const {t} of ruWords.values())state.srs.ru[t]={box:5,hits:5,due:todayDay()+30,manual:false};
   assert.equal(ruNext()[0],"build");
   openTab("srs");assert(!ruUI.card);assert.doesNotMatch(main.innerHTML,/Ćwicz dalej/);
   openTab("cards");assert.match(main.innerHTML,/Ćwicz dalej/);
@@ -457,7 +468,7 @@ const checks=()=>{
     assert.match(main.innerHTML,/<u>/);
     assert.equal(window.scrollY,145);
     assert.equal(main.style.minHeight,'775px');
-    assert(ruDue().some(c=>c.t===sentence(q.s)));
+    assert(!ruDue().some(c=>c.t===sentence(q.s)));
     const n=spoken.length;
     ruAction('next');
     assert.equal(spoken.length,n+Number(mode==='listen'));

@@ -1269,14 +1269,10 @@ ruLibrary.set('Czasowniki',ruVerbs.map(v=>({t:v.inf,p:v.gloss})));
 ruLibrary.set('Liczby',ruRanges.flatMap(r=>r.slice(1).map(n=>({t:ruNumber(n),p:String(n)}))));
 const ruWords=new Map([...ruLibrary.values()].flat().map(c=>[c.t,c]));
 const ruPhrases=[["Здравствуйте","Dzień dobry (formalnie)"],["Привет","Cześć"],["Доброе утро","Dzień dobry (rano)"],["Спасибо","Dziękuję"],["Пожалуйста","Proszę / Nie ma za co"],["Извините","Przepraszam"],["Да","Tak"],["Нет","Nie"],["Как дела?","Jak się masz?"],["До свидания","Do widzenia"],["Что это?","Co to jest?"],["Как пройти?","Jak dojść?"],["Я ищу…","Szukam…"],["Налево или направо?","W lewo czy w prawo?"],["Один билет, пожалуйста.","Jeden bilet proszę."],["В котором часу?","O której godzinie?"],["Можно меню?","Można menu?"],["Сколько времени?","Która godzina?"],["Я работаю в…","Pracuję w…"],["Можно картой?","Można kartą?"],["Это слишком дорого.","To za drogo."],["У вас есть скидка?","Czy jest zniżka?"],["Я плачу наличными.","Płacę gotówką."],["Подождите минуту.","Proszę chwilę poczekać."]];
-const ruArchive=new Map(ruPhrases);
-for(const {s,p} of ruExamples.flat()){
-  ruArchive.set(s,p);ruArchive.set(sentence(s),sentence(p));
-}
 
 const ruTasks=[
   ['srs','Powtórki SRS',0,'Powtórz wszystkie zaległe karty.'],
-  ['fresh','Fiszki',10,'Poznaj nowe słowa.'],
+  ['fresh','Fiszki',10,'Poznaj nowe słowa z jednego tematu.'],
   ['build','Generator zdań',10,'Ułóż zdania i uzupełnij luki.'],
   ['forms','Odmiana',5,'Dopasuj czasownik do osoby.'],
   ['listen','Słuchanie',5,'Wybierz znaczenie usłyszanego zdania.']
@@ -1704,29 +1700,6 @@ function ruVerbQuestion(v,t,i,context=-1){
   }
   return {...x,key:key.join('.'),verb:v.inf,tense:t,person:i,lesson:[2,5,6][t],context};
 }
-function ruFromKey(key){
-  const [type,id,t,i,context]=key.split('.');
-  if(type==='frame')return ruExamples[id]?.find(q=>q.key===key);
-  if(type==='lesson')return ruExamples[id]?.[t];
-  if(type==='verb'&&ruByInf.has(id))return ruVerbQuestion(ruByInf.get(id),+t,+i,context===undefined?-1:+context);
-}
-// Błędy w zdaniach mają ten sam harmonogram co pozostałe fiszki.
-// Zapamiętany klucz pozwala odtworzyć tłumaczenie po zmianie poziomu trudności.
-function ruSource(key){
-  if(typeof key==='string'&&key.startsWith('complex.verb.')){
-    const base=ruSource(key.slice(8));return base&&ruComplex(base);
-  }
-  if(typeof key==='string'&&/^dialog[.]\d+[.]\d+$/.test(key)){
-    const [,di,i]=key.split('.'),row=DLG.ru[di]?.n[i];
-    const a=row?.[0]==='y'&&row[1].find(o=>o[3]!=='x');
-    if(a)return {key,s:a[0],f:a[1],p:a[2]};
-  }
-  if(typeof key!=='string'||!/^(?:verb\.[а-яё]+\.[012]\.[0-8](?:\.\d+)?|lesson\.\d+\.\d+|frame\.\d+\.[а-яё]+\.\d+)$/.test(key))return;
-  try{
-    const q=ruFromKey(key);
-    if(q?.key===key&&!q.s.includes('undefined'))return q;
-  }catch{} // starszy klucz, dla którego nie ma już przykładu
-}
 function ruMigrateErrors(){
   let changed=false;
   // W poprzedniej wersji tylko „Umiem to” nadawało box 5 już przy pierwszym trafieniu.
@@ -1734,47 +1707,55 @@ function ruMigrateErrors(){
     const e=state.srs.ru[t];
     if(ruWords.has(t)&&e?.manual==null&&e.box===5&&e.hits===1){e.manual=true;changed=true;}
   }
-  for(const [name,item] of Object.entries(state.stats.ru)){
-    if(!name.startsWith('weak.')||!item.left)continue;
-    const q=ruSource(name.slice(5));if(!q)continue;
-    const t=sentence(q.s),old=state.srs.ru[t];
-    if(old?.source)continue;
-    state.srs.ru[t]={...old,source:q.key,box:0,hits:old?.hits||0,misses:old?.misses||0,due:todayDay()};
-    state.known.ru.delete(t);changed=true;
-  }
   // Zachowaj historię wycofanych kart, ale nie pokazuj ich w liczniku HUB.
-  const available=ruScheduled();
+  const available=ruWords;
   for(const [t,e] of Object.entries(state.srs.ru)){
     if(!available.has(t)&&!e.archived){e.archived=true;changed=true;}
     else if(available.has(t)&&e.archived){delete e.archived;changed=true;}
   }
   if(changed){saveSrs();saveKnown();}
 }
-// Fiszki słownictwa i powtórki zdań dzielą terminy, ale tylko hasła mają flagę manual.
-function ruScheduled(){
-  const cards=new Map(ruWords);
-  for(const [t,e] of Object.entries(state.srs.ru)){
-    if(cards.has(t))continue;
-    const q=ruSource(e.source),p=q&&sentence(q.s)===t?sentence(q.p):ruArchive.get(t);
-    if(p)cards.set(t,{t,p,f:q?.f});
+function ruDeck(){return ruLibrary.get(ruUI.category)||[...ruWords.values()];}
+function ruDue(cards=ruWords){
+  const day=todayDay(),s=state.srs.ru;
+  return [...cards.values()].filter(c=>!s[c.t]?.archived&&s[c.t]?.due<=day)
+    .sort((a,b)=>s[a.t].due-s[b.t].due||s[a.t].box-s[b.t].box);
+}
+// Jeden temat na dzień; kolejny tylko wtedy, gdy zabraknie nowych kart.
+function ruDailyFreshDeck(){
+  const day=dailyCur(),s=state.srs.ru,limit=Math.max(0,10-ruCount('fresh'));
+  const topics=Array.isArray(day.freshTopics)?day.freshTopics.filter(t=>ruLibrary.has(t)):[];
+  const cards=[],seen=new Set();
+  const fresh=t=>ruLibrary.get(t).filter(c=>!s[c.t]&&!seen.has(c.t));
+  const add=t=>{
+    for(const c of shuffle(fresh(t))){
+      if(cards.length>=limit)break;
+      if(seen.has(c.t))continue;
+      cards.push({...c,dailyTopic:t});seen.add(c.t);
+    }
+  };
+  for(const t of topics)add(t);
+  while(cards.length<limit){
+    const available=[...ruLibrary.keys()].filter(t=>!topics.includes(t)&&fresh(t).length);
+    if(!available.length)break;
+    const enough=available.filter(t=>fresh(t).length>=limit-cards.length);
+    const topic=pick(enough.length?enough:available);
+    topics.push(topic);add(topic);
+  }
+  if(topics.length&&JSON.stringify(day.freshTopics)!==JSON.stringify(topics)){
+    day.freshTopics=topics;saveDaily();
   }
   return cards;
-}
-function ruDeck(){return ruLibrary.get(ruUI.category)||[...ruWords.values()];}
-function ruDue(cards=ruScheduled()){
-  const day=todayDay(),s=state.srs.ru;
-  return [...cards.values()].filter(c=>s[c.t]?.due<=day)
-    .sort((a,b)=>s[a.t].due-s[b.t].due||s[a.t].box-s[b.t].box);
 }
 function ruResetCards(extra=false){
   const u=ruUI,s=state.srs.ru;
   let cards;
   if(state.tab==='srs')cards=ruDue();
   else if(extra)cards=shuffle(ruDeck());
+  else if(u.routine==='fresh')cards=ruDailyFreshDeck();
   else{
     const deck=ruDeck(),fresh=shuffle(deck.filter(c=>!s[c.t]));
-    if(u.routine==='fresh')cards=fresh.slice(0,10-ruCount('fresh'));
-    else cards=deck.filter(c=>state.known.ru.has(c.t)&&s[c.t]?.manual==null&&s[c.t]?.due>todayDay()).concat(fresh);
+    cards=deck.filter(c=>state.known.ru.has(c.t)&&s[c.t]?.manual==null&&s[c.t]?.due>todayDay()).concat(fresh);
   }
   Object.assign(u,{pile:cards.map(c=>({...c,random:Math.random()<.5})),pos:0,undo:null,finished:u.routine==='fresh'&&ruCount('fresh')>=10,day:todayDay()});
   state.fcFlip=false;
@@ -1840,8 +1821,10 @@ function ruCards(){
   const c=u.card=u.finished?null:u.pile[u.pos];
   const top='<div class="view ru-cards"><div class="ru-between">'+ruHead(review?'Do powtórki · '+ruDue().length:'Nowe słowa dziś · '+ruCount('fresh')+'/10',review?'Powtórki SRS':'Fiszki')+ruButton('go:daily','Sesja dnia')+'</div>';
   const undo=u.undo?'<button class="ru-undo" data-ru="undo">↶ Cofnij ocenę</button>':'';
-  const topic=review?'':ruSelect('deck','Temat',[['','Wszystkie słowa'],...ruCategories],u.category);
-  const progress=!review&&u.category?ruBar('Opanowane',ruMastered(ruDeck()),ruDeck().length):'';
+  const daily=u.routine==='fresh',topicName=c?.dailyTopic||dailyCur().freshTopics?.at(-1);
+  const topic=review?'':daily?(topicName?'<div class="note">Temat dnia · <b>'+esc(topicName)+'</b></div>':''):ruSelect('deck','Temat',[['','Wszystkie słowa'],...ruCategories],u.category);
+  const topicDeck=!review&&ruLibrary.get(daily?topicName:u.category);
+  const progress=topicDeck?ruBar('Opanowane',ruMastered(topicDeck),topicDeck.length):'';
   if(!c){
     const msg=review?'Brak zaległych powtórek.':u.finished?'✓ Fiszki ukończone.':'Brak nowych słów w tej talii.';
     return top+topic+progress+ruHint(msg)+'<div class="fc-ctrl">'+ruContinue()+(!review?ruButton('extra','Ćwicz dalej'):'')+'</div>'+undo+'</div>';
@@ -1972,7 +1955,6 @@ function ruRecord(q,ok){
   q.done=true;q.ok=ok;
   const skill=ruSkill();
   ruScore(skill,ok);
-  if(!ok)srsMiss(sentence(q.s),q.key);
   const task=ruTasks.find(t=>t[0]===ruStep());
   if(task&&ruCount(task[0])<task[2]){
     ruCredit(task[0]);
@@ -2017,7 +1999,7 @@ function ruResult(q){
   }
   const russian='<div class="correct" lang="ru">'+target+' '+sayBtn(sentence(q.s))+'</div>'+ruPhonetic(q.s);
   const meaning='<div class="'+(comparison&&translation?'correct':'')+'">'+polish+'</div>';
-  return '<div class="result '+(q.ok?'good':'bad')+'" role="status"><div class="status">'+(q.ok?'✓ Dobrze!':'Do powtórki w SRS')+'</div>'+
+  return '<div class="result '+(q.ok?'good':'bad')+'" role="status"><div class="status">'+(q.ok?'✓ Dobrze!':'✕ Błędna odpowiedź')+'</div>'+
     comparison+(comparison&&translation?meaning+russian:russian+meaning)+'</div>'+
     '<div class="ru-actions">'+(q.finished?ruContinue():ruButton('next','Dalej ›',true))+ruButton('help','Zobacz lekcję')+'</div>'+
     (q.verb&&!q.ok?ruTable(ruByInf.get(q.verb),q.tense,q.person):'');
@@ -2203,12 +2185,10 @@ const SRS_INT=[0,1,3,7,14,30];
 function todayDay(){return Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);}
 function saveSrs(){const s=loadStore();s.srs={...s.srs,...state.srs};saveStore(s);}
 function srsHit(t){const g=state.srs[state.lang];const e=g[t]||{box:0,hits:0,misses:0};e.box=Math.min((e.box||0)+1,5);e.hits=(e.hits||0)+1;e.due=todayDay()+SRS_INT[e.box];e.last=todayDay();g[t]=e;if(state.lang==='es'&&e.box>=4){state.known[state.lang].add(t);saveKnown();}saveSrs();}
-function srsMiss(t,source){const g=state.srs[state.lang];const e=g[t]||{box:0,hits:0,misses:0};if(source){e.source=source;delete e.archived;}e.box=state.lang!=='es'?0:Math.max(1,(e.box||0)-2);e.misses=(e.misses||0)+1;e.due=todayDay();e.last=todayDay();g[t]=e;if(state.lang==='es'&&e.box<4&&state.known[state.lang].delete(t))saveKnown();saveSrs();}
-function srsSoftMiss(t){const e=state.srs[state.lang][t];if(e&&e.box>=4){e.misses=(e.misses||0)+1;e.due=Math.min(e.due,todayDay());e.last=todayDay();saveSrs();}else srsMiss(t);}
+function srsMiss(t){const g=state.srs[state.lang];const e=g[t]||{box:0,hits:0,misses:0};e.box=state.lang!=='es'?0:Math.max(1,(e.box||0)-2);e.misses=(e.misses||0)+1;e.due=todayDay();e.last=todayDay();g[t]=e;if(state.lang==='es'&&e.box<4&&state.known[state.lang].delete(t))saveKnown();saveSrs();}
 function srsStrong(t){const g=state.srs[state.lang];const e=g[t]||{box:0,hits:0,misses:0};e.box=5;e.hits=(e.hits||0)+1;e.due=todayDay()+SRS_INT[5];e.last=todayDay();g[t]=e;state.known[state.lang].add(t);saveKnown();saveSrs();}
 function hardWords(lang){const s=state.srs[lang];return Object.keys(s).filter(t=>{const e=s[t];return e&&(e.misses||0)>=2&&(e.misses||0)*2>=(e.hits||0);}).sort((a,b)=>(s[b].misses||0)-(s[a].misses||0)).slice(0,5);}
-function srsExtraHit(t){const e=state.srs[state.lang][t];if(!e)return;e.hits=(e.hits||0)+1;e.last=todayDay();saveSrs();}
-function dueList(lang){const pool=fullDeck(lang);const td=todayDay();const seen={};let o=[];pool.forEach(it=>{const e=state.srs[lang][it.t];if(e&&e.due<=td&&!seen[it.t]){seen[it.t]=1;o.push(Object.assign({},it,{box:e.box,due:e.due}));}});o.sort((a,b)=>a.due-b.due||a.box-b.box);hardWords(lang).forEach(t=>{if(seen[t])return;const e=state.srs[lang][t];if(e.last===td)return;const it=pool.find(x=>x.t===t);if(it){seen[t]=1;o.push(Object.assign({},it,{box:e.box,due:e.due,extra:1}));}});return o;}
+function dueList(lang){const pool=fullDeck(lang);const td=todayDay();const seen={};let o=[];pool.forEach(it=>{const e=state.srs[lang][it.t];if(e&&e.due<=td&&!seen[it.t]){seen[it.t]=1;o.push(Object.assign({},it,{box:e.box,due:e.due}));}});o.sort((a,b)=>a.due-b.due||a.box-b.box);return o;}
 function saveStats(){const s=loadStore();s.stats={ru:state.stats.ru,es:state.stats.es};saveStore(s);}
 function statHit(mode,ok){const g=state.stats[state.lang];const e=g[mode]||{ok:0,n:0};e.n++;if(ok)e.ok++;g[mode]=e;saveStats();}
 function revQueue(lang){const L=state.revLater||(state.revLater={});const d=dueList(lang);return d.filter(x=>!(x.t in L)).concat(d.filter(x=>x.t in L).sort((x,y)=>L[x.t]-L[y.t]));}
@@ -2387,7 +2367,7 @@ function viewCards(){if(!state.fcDeck.length){state.fcDeck=shuffle(fullDeck(stat
 
 /* ---- Pisownia ---- */
 function viewSpell(){if(!state.spellDeck.length){state.spellDeck=shuffle(shortDeck(state.lang));state.spellIdx=0;}const item=state.spellDeck[state.spellIdx],d=DATA[state.lang];const keys=d.keys.map(k=>'<button data-k="'+esc(k)+'">'+esc(k)+'</button>').join('')+'<button class="util" data-k=" ">spacja</button><button class="util" id="spBack">⌫</button><button class="util" id="spClear">wyczyść</button>';return '<div class="view"><div class="head"><div class="eyebrow">12 · Pisownia (wsparcie)</div><h1>Sprawdź pisownię</h1></div><div class="note"><b>Priorytet to mowa</b> — to lekki dodatek. Zobacz polskie słowo, posłuchaj i wpisz je w języku docelowym.</div><div class="spell"><div class="spell-card"><div class="prompt">'+esc(item.p)+'</div><div class="promptsub">napisz po hiszpańsku · '+sayBtn(item.t)+'</div><div class="hintline" id="spHint"></div><input id="spellInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="tu wpisz..."><div class="keys" id="spKeys">'+keys+'</div><div class="spell-ctrl"><button class="btn primary" id="spCheck">Sprawdź</button><button class="btn" id="spReveal">Podpowiedź</button><button class="btn" id="spNext">Następne ▸</button></div><div id="spResult"></div><div class="sessline">Ta sesja: '+state.spellSession.ok+' / '+state.spellSession.done+' poprawnych</div></div></div></div>';}
-function checkSpell(){const item=state.spellDeck[state.spellIdx],lang=state.lang,inp=document.getElementById('spellInput'),raw=inp?inp.value:'';const a=normSpell(raw,lang),b=normSpell(item.t,lang),res=document.getElementById('spResult');let cls,status;if(a===b){cls='good';status='✓ Dobrze!';}else if(a.length&&stripAcc(a)===stripAcc(b)){cls='almost';status='≈ Prawie — uważaj na akcenty';}else{cls='bad';status='✕ Jeszcze nie';}if(!state.spellChecked){if(cls==='good'){srsHit(item.t);statHit('spell',true);}else{srsSoftMiss(item.t);statHit('spell',false);}state.spellSession.done++;if(a===b)state.spellSession.ok++;state.spellChecked=true;}let diff='';const n=Math.max(raw.length,item.t.length);for(let i=0;i<n;i++){const ca=raw[i]||'',cb=item.t[i]||'';if(ca&&ca.toLowerCase()===(cb||'').toLowerCase())diff+='<span class="dc ok">'+esc(ca)+'</span>';else if(ca)diff+='<span class="dc bad">'+esc(ca)+'</span>';else diff+='<span class="dc miss">_</span>';}res.className='result '+cls;res.innerHTML='<div class="status">'+status+'</div>'+(raw?'<div class="clab">Twój zapis</div><div class="diff">'+diff+'</div>':'')+'<div class="clab" style="margin-top:8px">Poprawnie</div><div class="correct">'+esc(item.t)+' '+sayBtn(item.t)+'</div><div class="cfon">['+esc(item.f)+']</div>';const sl=document.querySelector('.sessline');if(sl)sl.textContent='Ta sesja: '+state.spellSession.ok+' / '+state.spellSession.done+' poprawnych';}
+function checkSpell(){const item=state.spellDeck[state.spellIdx],lang=state.lang,inp=document.getElementById('spellInput'),raw=inp?inp.value:'';const a=normSpell(raw,lang),b=normSpell(item.t,lang),res=document.getElementById('spResult');let cls,status;if(a===b){cls='good';status='✓ Dobrze!';}else if(a.length&&stripAcc(a)===stripAcc(b)){cls='almost';status='≈ Prawie — uważaj na akcenty';}else{cls='bad';status='✕ Jeszcze nie';}if(!state.spellChecked){statHit('spell',cls==='good');state.spellSession.done++;if(a===b)state.spellSession.ok++;state.spellChecked=true;}let diff='';const n=Math.max(raw.length,item.t.length);for(let i=0;i<n;i++){const ca=raw[i]||'',cb=item.t[i]||'';if(ca&&ca.toLowerCase()===(cb||'').toLowerCase())diff+='<span class="dc ok">'+esc(ca)+'</span>';else if(ca)diff+='<span class="dc bad">'+esc(ca)+'</span>';else diff+='<span class="dc miss">_</span>';}res.className='result '+cls;res.innerHTML='<div class="status">'+status+'</div>'+(raw?'<div class="clab">Twój zapis</div><div class="diff">'+diff+'</div>':'')+'<div class="clab" style="margin-top:8px">Poprawnie</div><div class="correct">'+esc(item.t)+' '+sayBtn(item.t)+'</div><div class="cfon">['+esc(item.f)+']</div>';const sl=document.querySelector('.sessline');if(sl)sl.textContent='Ta sesja: '+state.spellSession.ok+' / '+state.spellSession.done+' poprawnych';}
 function nextSpell(){state.spellIdx=(state.spellIdx+1)%state.spellDeck.length;state.spellChecked=false;render();}
 
 /* ---- Mini-gra: Wyścig na czas ---- */
@@ -2399,7 +2379,7 @@ function startRace(){const mode=state.race?state.race.mode:'text';state.race={ph
 function raceNewQ(){const r=state.race,deck=r.deck,item=deck[Math.floor(Math.random()*deck.length)];let answer,opts;if(r.mode==='audio'){answer=item.p;const w=shuffle(deck.filter(c=>c.p!==item.p)).slice(0,3).map(c=>c.p);opts=shuffle([item.p,...w]);}else{answer=item.t;const w=shuffle(deck.filter(c=>c.t!==item.t)).slice(0,3).map(c=>c.t);opts=shuffle([item.t,...w]);}r.current={prompt:item.p,answer:answer,opts:opts,audio:item.t};}
 function renderRaceQuestion(){const r=state.race,q=document.getElementById('raceQ'),sub=document.getElementById('raceSub'),op=document.getElementById('raceOpts');if(!q||!op)return;if(r.mode==='audio'){q.innerHTML='<button class="mic" id="racePlay" style="width:72px;height:72px;font-size:28px">🔊</button>';if(sub)sub.textContent='Posłuchaj i wybierz znaczenie';const pb=document.getElementById('racePlay');if(pb)pb.onclick=()=>speak(r.current.audio);speak(r.current.audio);}else{q.textContent=r.current.prompt;if(sub)sub.textContent='Kliknij tłumaczenie na '+DATA[state.lang].name;}op.innerHTML=r.current.opts.map((o,i)=>'<button class="q-opt" data-ropt="'+i+'">'+esc(o)+'</button>').join('');op.querySelectorAll('[data-ropt]').forEach(b=>b.onclick=()=>raceAnswer(+b.dataset.ropt));}
 function paintRaceHUD(){const r=state.race;if(!r)return;const t=document.getElementById('raceTime'),b=document.getElementById('raceBar'),s=document.getElementById('raceScore'),c=document.getElementById('raceCombo');if(t)t.textContent=Math.max(0,r.timeLeft);if(b)b.style.width=(Math.max(0,r.timeLeft)/60*100)+'%';if(s)s.textContent=r.score;if(c)c.textContent='x'+r.combo;}
-function raceAnswer(idx){const r=state.race;if(!r||r.locked||r.phase!=='play')return;r.locked=true;const correct=r.current.opts[idx]===r.current.answer;document.querySelectorAll('#raceOpts .q-opt').forEach((o,i)=>{if(r.current.opts[i]===r.current.answer)o.classList.add('correct');else if(i===idx)o.classList.add('wrong');});if(correct){r.combo++;r.maxCombo=Math.max(r.maxCombo,r.combo);r.score+=10+(r.combo-1)*5;srsHit(r.current.audio);statHit('race',true);}else{r.combo=0;srsSoftMiss(r.current.audio);statHit('race',false);}paintRaceHUD();setTimeout(()=>{if(state.race!==r||r.phase!=='play')return;r.locked=false;raceNewQ();renderRaceQuestion();},240);}
+function raceAnswer(idx){const r=state.race;if(!r||r.locked||r.phase!=='play')return;r.locked=true;const correct=r.current.opts[idx]===r.current.answer;document.querySelectorAll('#raceOpts .q-opt').forEach((o,i)=>{if(r.current.opts[i]===r.current.answer)o.classList.add('correct');else if(i===idx)o.classList.add('wrong');});if(correct){r.combo++;r.maxCombo=Math.max(r.maxCombo,r.combo);r.score+=10+(r.combo-1)*5;statHit('race',true);}else{r.combo=0;statHit('race',false);}paintRaceHUD();setTimeout(()=>{if(state.race!==r||r.phase!=='play')return;r.locked=false;raceNewQ();renderRaceQuestion();},240);}
 function raceTick(){const r=state.race;if(!r||r.phase!=='play')return;r.timeLeft--;paintRaceHUD();if(r.timeLeft<=0)raceEnd();}
 function raceEnd(){raceStop();const r=state.race;if(!r)return;raceSaveBest(state.lang,r.mode,r.score);r.phase='done';render();}
 function viewRace(){if(!state.race)state.race={phase:'start',mode:'text'};const r=state.race;
@@ -2445,11 +2425,7 @@ function dlgMenu(){
 function dlgChoose(oi){const d=state.dlg,opt=DLG[state.lang][d.di].n[d.node][1][oi],nx=opt[3];
   if(state.lang==='ru'&&d.graded!==d.node){
     d.graded=d.node;ruScore('dialogs',nx!=='x');
-    if(nx==='x'){
-      const key='dialog.'+d.di+'.'+d.node;
-      const example=ruSource(key);
-      if(example)srsMiss(sentence(example.s),key);
-    }
+
   }
   if(nx==='x')return false;state.dlg.trail.push({ty:'y',ni:state.dlg.node,oi:oi});if(nx===-1){state.dlg.done=true;state.dlg.node=null;}else{state.dlg.node=nx;dlgResolveThem();}return true;}
 function viewDialogs(){const lang=state.lang;if(!state.dlg)dlgStart();const S=state.dlg;
@@ -2463,10 +2439,10 @@ function viewDialogs(){const lang=state.lang;if(!state.dlg)dlgStart();const S=st
   return '<div class="view"><div class="head"><div class="eyebrow">Dialogi · wywnioskuj z kontekstu</div><h1>Interaktywna rozmowa</h1></div>'+(lang==='ru'?dlgMenu():'')+(S.done?'':'<div style="margin:2px 0 8px"><button class="btn small" id="dlgNew">🔀 Inna rozmowa</button></div>')+'<div class="dlgwrap">'+bubbles+'</div>'+inter+'</div>';
 }
 function viewReview(){const lang=state.lang;const due=revQueue(lang);
-  if(!due.length)return '<div class="view"><div class="head"><div class="eyebrow">Powtórki · SRS</div><h1>Powtórki na dziś</h1></div><div class="note">🎉 Nic na dziś! Twoje powtórki są ogarnięte. System sam przypomni Ci słowa, gdy nadejdzie ich czas (interwały: 1 → 3 → 7 → 14 → 30 dni). Wróć jutro albo poćwicz w innych zakładkach — pomyłki tam też trafią do tej kolejki.</div></div>';
+  if(!due.length)return '<div class="view"><div class="head"><div class="eyebrow">Powtórki · SRS</div><h1>Powtórki na dziś</h1></div><div class="note">🎉 Nic na dziś! Twoje powtórki są ogarnięte. System sam przypomni Ci słowa, gdy nadejdzie ich czas (interwały: 1 → 3 → 7 → 14 → 30 dni). Wróć jutro lub kontynuuj naukę z fiszek.</div></div>';
   if(state.revIdx>=due.length)state.revIdx=0;const c=due[state.revIdx];const boxLab=['','🔴 box 1','🟠 box 2','🟡 box 3','🟢 box 4','🔵 box 5'][c.box]||'';
-  return '<div class="view"><div class="head"><div class="eyebrow">Powtórki · SRS</div><h1>Powtórki na dziś</h1></div><div class="note"><b>'+due.length+'</b> do powtórki. „✓ Pamiętam” przesuwa słowo dalej w czasie, „✗ Nie pamiętam” zostawia je w dzisiejszej kolejce, aż je zapamiętasz. Na końcu dochodzą najczęściej mylone słowa (🔁), raz dziennie.</div>'
-    +'<div class="fc-stage"><div class="flashcard '+(state.revFlip?'flip':'')+'" id="revCard"><div class="fc-inner"><div class="fc-face"><span class="lbl">polski · '+(c.extra?'🔁 często mylone':boxLab)+'</span><div><div class="big">'+esc(c.p)+'</div><div class="sub">kliknij, aby odwrócić</div></div></div><div class="fc-face fc-back"><span class="lbl">'+DATA[lang].name+'</span><div><div class="big">'+esc(c.t)+'</div>'+phoneticLine(c.t,'['+c.f+']','fon')+'<div class="sub">'+sayBtn(c.t)+' posłuchaj</div></div></div></div></div>'
+  return '<div class="view"><div class="head"><div class="eyebrow">Powtórki · SRS</div><h1>Powtórki na dziś</h1></div><div class="note"><b>'+due.length+'</b> do powtórki. „✓ Pamiętam” przesuwa słowo dalej w czasie, „✗ Nie pamiętam” zostawia je w dzisiejszej kolejce, aż je zapamiętasz.</div>'
+    +'<div class="fc-stage"><div class="flashcard '+(state.revFlip?'flip':'')+'" id="revCard"><div class="fc-inner"><div class="fc-face"><span class="lbl">polski · '+boxLab+'</span><div><div class="big">'+esc(c.p)+'</div><div class="sub">kliknij, aby odwrócić</div></div></div><div class="fc-face fc-back"><span class="lbl">'+DATA[lang].name+'</span><div><div class="big">'+esc(c.t)+'</div>'+phoneticLine(c.t,'['+c.f+']','fon')+'<div class="sub">'+sayBtn(c.t)+' posłuchaj</div></div></div></div></div>'
     +'<div class="fc-ctrl"><button class="btn ok" id="revOk">✓ Pamiętam</button><button class="btn" id="revNo">✗ Nie pamiętam</button></div><div class="fc-ctrl"><span class="counter">'+(state.revIdx+1)+' / '+due.length+'</span></div></div>';
 }
 function mwPool(lang){const lv=lvlOf();let pool=[];const add=arr=>arr.forEach(r=>{if((r[0].trim().split(/\s+/).length)>=2)pool.push({t:r[0],f:r[1],p:r[2]});});DATA[lang].sentences.forEach(g=>add(g.items));add(DATA[lang].phrases);for(let k=2;k<=lv;k++){const e=extra(lang,k);if(e){if(e.sentences)e.sentences.forEach(g=>add(g.items));if(e.phrases)add(e.phrases);}}return pool;}
@@ -2558,10 +2534,10 @@ function bind(){
   document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>openTab(b.dataset.go));
   document.querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>{const dy=dailyCur();const i=+b.dataset.done;dy.done[i]=!dy.done[i];saveDaily();render();});
   const rc=document.getElementById('revCard');if(rc)rc.onclick=()=>{state.revFlip=!state.revFlip;if(state.revFlip){const dd=revQueue(state.lang);const cc=dd[Math.min(state.revIdx,dd.length-1)];if(cc)speak(cc.t);}render();};
-  const rok=document.getElementById('revOk');if(rok)rok.onclick=()=>{const d=revQueue(state.lang);if(d.length){const it=d[Math.min(state.revIdx,d.length-1)];if(it.extra)srsExtraHit(it.t);else srsHit(it.t);state.revFlip=false;render();}};
+  const rok=document.getElementById('revOk');if(rok)rok.onclick=()=>{const d=revQueue(state.lang);if(d.length){const it=d[Math.min(state.revIdx,d.length-1)];srsHit(it.t);state.revFlip=false;render();}};
   const rno=document.getElementById('revNo');if(rno)rno.onclick=()=>{const d=revQueue(state.lang);if(d.length){const mt=d[Math.min(state.revIdx,d.length-1)].t;srsMiss(mt);revLaterMark(mt);state.revFlip=false;render();}};
   const mp=document.getElementById('mwPlay');if(mp)mp.onclick=()=>{if(state.mw)speak(state.mw.item.t);};
-  document.querySelectorAll('[data-mw]').forEach(b=>b.onclick=()=>{const M=state.mw;if(!M||M.answered)return;M.answered=true;const chosen=M.opts[+b.dataset.mw];M.correct=(chosen===M.answer);document.querySelectorAll('#mwOpts .q-opt').forEach((o,i)=>{if(M.opts[i]===M.answer)o.classList.add('correct');else if(i===+b.dataset.mw)o.classList.add('wrong');});const fb=document.getElementById('mwFeedback');if(fb)fb.innerHTML=M.correct?'<span style="color:var(--ok);font-weight:700">✓ Dobrze!</span>':'<span style="color:var(--warn);font-weight:700">✕ Poprawnie: '+esc(M.answer)+'</span>';if(M.correct){srsHit(M.item.t);statHit('missing',true);}else{srsSoftMiss(M.item.t);statHit('missing',false);}speak(M.item.t);setTimeout(()=>{if(state.tab!=='missing'||state.mw!==M)return;newMW();render();},1500);});
+  document.querySelectorAll('[data-mw]').forEach(b=>b.onclick=()=>{const M=state.mw;if(!M||M.answered)return;M.answered=true;const chosen=M.opts[+b.dataset.mw];M.correct=(chosen===M.answer);document.querySelectorAll('#mwOpts .q-opt').forEach((o,i)=>{if(M.opts[i]===M.answer)o.classList.add('correct');else if(i===+b.dataset.mw)o.classList.add('wrong');});const fb=document.getElementById('mwFeedback');if(fb)fb.innerHTML=M.correct?'<span style="color:var(--ok);font-weight:700">✓ Dobrze!</span>':'<span style="color:var(--warn);font-weight:700">✕ Poprawnie: '+esc(M.answer)+'</span>';statHit('missing',M.correct);speak(M.item.t);setTimeout(()=>{if(state.tab!=='missing'||state.mw!==M)return;newMW();render();},1500);});
   const cn=document.getElementById('cnPlay');if(cn)cn.onclick=()=>{playSeq(CHINA.map(c=>({t:c[4]||c[0],lang:'zh-CN'})));};
   document.querySelectorAll('[data-zhmode]').forEach(b=>b.onclick=()=>{stopSeq();state.zhMode=b.dataset.zhmode;if(state.zhMode==='cards'){state.zhDeck=shuffle(CHINA.map((_,i)=>i));state.zhIdx=0;state.zhFlip=false;}render();});
   const zc=document.getElementById('zhCard');if(zc)zc.onclick=()=>{state.zhFlip=!state.zhFlip;render();};

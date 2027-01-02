@@ -30,11 +30,12 @@ const app={assert,document,window:{...element(),scrollTo:noop},navigator:{platfo
 const checks=async()=>{
   current="test";
   {
-    const a={daily:{ru:{date:"2026-12-29",done:[true,false],counts:{build:6,forms:2}}}};
+    const a={daily:{ru:{date:"2026-12-29",done:[true,false],counts:{build:6,forms:2},freshTopics:["Rodzina"]}}};
     const b={daily:{ru:{date:"2026-12-29",done:[false,true],counts:{forms:5,listen:3}}}};
     const synced=mergeLango(a,b);
     assert.deepEqual(synced.daily.ru.counts,{build:6,forms:5,listen:3});
     assert.deepEqual(synced.daily.ru.done,[true,true]);
+    assert.deepEqual(synced.daily.ru.freshTopics,["Rodzina"]);
     assert.deepEqual(mergeLango(b,a).daily.ru,synced.daily.ru);
     assert.deepEqual(mergeLango(a,synced).daily.ru,synced.daily.ru);
     b.daily.ru.date="2026-12-30";
@@ -60,7 +61,7 @@ const checks=async()=>{
   }
   {
     const a={srs:{ru:{a:{hits:2,box:2,manual:true,practiced:4}}},ruPrefs:{forms:2}};
-    const b={srs:{ru:{a:{hits:3,box:0,manual:false,practiced:5},b:{box:5},old:{due:0,archived:true}},es:{c:{box:4}}},ruPrefs:{listen:3}};
+    const b={srs:{ru:{a:{hits:3,box:0,manual:false,practiced:5},b:{box:5},old:{due:0,archived:true},sentence:{due:0,source:"verb.test"}},es:{c:{box:4}}},ruPrefs:{listen:3}};
     for(const v of [mergeLango(a,b),mergeLango(b,a)]){
       assert.equal(v.srs.ru.a.manual,true);
       assert.equal(v.srs.ru.a.practiced,5);
@@ -227,8 +228,9 @@ const checks=async()=>{
   assert.equal(+sumRef,+newYear);
   assert.equal(jYear,2027);
   assert.equal(view.getMonth(),0);
-  sel=y;refreshDate(d);
-  assert.equal(+sel,+y);
+  const earlier=new Date(2026,11,30);
+  sel=earlier;refreshDate(d);
+  assert.equal(+sel,+earlier);
 
   cur={book:{id:"sample",name:"Test"},track:1,startAt:12};
   A.ended=false;A.readyState=0;A.currentTime=0;
